@@ -1,0 +1,32 @@
+<DataIntegratorExport repositoryVersion="14.4.0.0000" productVersion="14.4.0.165">
+  <DIJob name="JB_BRANCHES">
+    <DISteps>
+      <DIScript>
+        <DIUIOptions>
+          <DIAttribute name="ui_display_name" value="SR_DEMO"/>
+          <DIAttribute name="ui_script_text" value="WITHHELD_SCRIPT_TEXT"/>
+        </DIUIOptions>
+      </DIScript>
+      <DITryStep>
+        <DISteps><DICallStep calledObjectType="Workflow" name="WF_DEMO"/></DISteps>
+        <DICatch><DISteps><DICallStep calledObjectType="Dataflow" name="DF_DEMO"/></DISteps></DICatch>
+      </DITryStep>
+      <DICallStep calledObjectType="Dataflow" name="df_demo"/>
+      <DICallStep calledObjectType="Dataflow" name="DF_TWICE"/>
+      <DICallStep calledObjectType="dataflow" name="DF_DEMO"/>
+      <DIUnfamiliarStep><DISteps><DICallStep calledObjectType="Dataflow" name="DF_HIDDEN"/></DISteps></DIUnfamiliarStep>
+    </DISteps>
+  </DIJob>
+  <DIWorkflow name="WF_DEMO">
+    <DISteps>
+      <DICallStep calledObjectType="Dataflow" name="DF_DEMO"/>
+      <DICallStep calledObjectType="Workflow" name="WF_CYCLE"/>
+    </DISteps>
+  </DIWorkflow>
+  <DIWorkflow name="WF_CYCLE"><DISteps><DICallStep calledObjectType="Workflow" name="WF_DEMO"/></DISteps></DIWorkflow>
+  <DIDataflow name="WF_DEMO"/>
+  <DIDataflow name="DF_DEMO"><DITransforms><DIQuery><DISchema name="QR_DEMO"/></DIQuery></DITransforms></DIDataflow>
+  <DIDataflow name="DF_TWICE"/>
+  <DIDataflow name="DF_TWICE"/>
+  <DIDataflow name="DF_HIDDEN"/>
+</DataIntegratorExport>

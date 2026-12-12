@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
+
+const defaultEdge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const dist = new URL('../../dist/', import.meta.url);
+const htmlUrl = new URL('index.html', dist);
+const fixture = (name) => fileURLToPath(new URL(`../fixtures/${name}.xml`, import.meta.url));
+
+// Chromium's debugging pipe avoids starting a localhost listener.
+function debuggingPipe(browser, onEvent) {
+  const pending = new Map();
+  let ordinal = 0;
+  let buffer = '';
+  const input = browser.stdio[3];
+  const output = browser.stdio[4];
+  const closed = () => {
+    for (const { method, reject } of pending.values()) reject(new Error(`The browser debugging pipe closed during ${method}.`));
+  };
+  browser.on('error', closed);
+  browser.on('exit', closed);
+  input.on('error', closed);
+  output.setEncoding('utf8');
+  output.on('data', (chunk) => {
+    buffer += chunk;
+    const messages = buffer.split('\0');
+    buffer = messages.pop();
+    for (const message of messages) {
+      const event = JSON.parse(message);
+      if (!event.id) {
+        onEvent(event);
+        continue;
+      }
+      const waiting = pending.get(event.id);
+      if (event.error) waiting?.reject(new Error(event.error.message));
+      else waiting?.resolve(event.result);
+    }
+  });
+  return async (method, params = {}, sessionId) => {
+    const id = ++ordinal;
+    let timer;
+    try {
+      return await new Promise((resolveReply, reject) => {
+        pending.set(id, { method, resolve: resolveReply, reject });
+        timer = setTimeout(() => reject(new Error(`Browser command timed out: ${method}`)), 15_000);
+        input.write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+      });
+    } finally {
+      clearTimeout(timer);
+      pending.delete(id);
+    }
+  };
+}
+
+test('standalone HTML opens a user-selected XML offline in Chromium', { timeout: 60_000 }, async (t) => {
+  assert.deepEqual(await readdir(dist), ['index.html']);
+  const html = await readFile(htmlUrl, 'utf8');
+  assert.match(html, /Content-Security-Policy/);
+  assert.doesNotMatch(html, /<(?:script|link)\b[^>]*(?:src|href)=/i);
+  assert.doesNotMatch(html, /JB_DEMO|JB_BRANCHES|WITHHELD_PASSWORD/);
+
+  const profileDirectory = fileURLToPath(new URL('.profile/', import.meta.url));
+  await mkdir(profileDirectory, { recursive: true });
+  const profilePrefix = join(profileDirectory, 'browser-');
+  const profile = await mkdtemp(profilePrefix);
+  const browser = spawn(process.env.BODS_BROWSER_PATH || defaultEdge, [
+    '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
+    '--remote-debugging-pipe', `--user-data-dir=${profile}`, 'about:blank',
+  ], { stdio: ['ignore', 'ignore', process.env.BODS_BROWSER_DEBUG ? 'inherit' : 'ignore', 'pipe', 'pipe'], windowsHide: true });
+  const exited = once(browser, 'close').catch(() => {});
+  const requests = [];
+  const failures = [];
+  let fileChooserOpened = false;
+  const send = debuggingPipe(browser, ({ method, params }) => {
+    if (method === 'Network.requestWillBeSent') requests.push(params.request.url);
+    if (method === 'Page.fileChooserOpened') fileChooserOpened = true;
+    if (method === 'Runtime.exceptionThrown' ||
+        (method === 'Log.entryAdded' && params.entry.level === 'error') ||
+        (method === 'Runtime.consoleAPICalled' && params.type === 'error')) failures.push(method);
+  });
+
+  try {
+    const { product } = await send('Browser.getVersion');
+    const { targetInfos } = await send('Target.getTargets');
+    const { targetId } = targetInfos.find(({ type }) => type === 'page');
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    const page = (method, params) => send(method, params, sessionId);
+    const evaluate = async (expression) => {
+      const result = await page('Runtime.evaluate', { expression, returnByValue: true, userGesture: true, awaitPromise: true });
+      assert.equal(result.exceptionDetails, undefined);
+      return result.result.value;
+    };
+    const waitFor = async (expression) => {
+      for (let attempt = 0; attempt < 70; attempt++) {
+        if (await evaluate(expression)) return;
+        await delay(50);
+      }
+      assert.fail(`Browser assertion timed out: ${expression}`);
+    };
+    const clickRow = (label, event = 'click') => evaluate(`[...document.querySelectorAll('aside .tree-name')].find((item) => item.textContent === ${JSON.stringify(label)})?.parentElement.dispatchEvent(new MouseEvent(${JSON.stringify(event)}, { bubbles: true }))`);
+    const clickNode = (label) => evaluate(`[...document.querySelectorAll('.canvas-node')].find((item) => item.querySelector('strong').textContent === ${JSON.stringify(label)})?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    const clickButton = (label) => evaluate(`[...document.querySelectorAll('button')].find((item) => item.textContent.trim() === ${JSON.stringify(label)} || item.getAttribute('aria-label') === ${JSON.stringify(label)})?.click()`);
+    const capture = async (name) => {
+      const { data } = await page('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(profileDirectory, name), Buffer.from(data, 'base64'));
+    };
+    const setInput = async (files) => {
+      const { root } = await page('DOM.getDocument');
+      const { nodeId } = await page('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file]' });
+      await page('DOM.setFileInputFiles', { nodeId, files });
+    };
+
+    await page('Runtime.enable');
+    await page('Log.enable');
+    await page('Network.enable');
+    await page('Page.enable');
+    await page('Page.setInterceptFileChooserDialog', { enabled: true });
+    await page('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+    const navigation = await page('Page.navigate', { url: htmlUrl.href });
+    assert.equal(navigation.errorText, undefined);
+    await waitFor('document.querySelector("h1")?.textContent === "BODS Explorer" && !navigator.onLine');
+    await evaluate('document.querySelector(".toolbar .primary").click()');
+    for (let attempt = 0; attempt < 20 && !fileChooserOpened; attempt++) await delay(50);
+    assert.ok(fileChooserOpened, 'Open XML triggers the browser file chooser');
+
+    await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 920, deviceScaleFactor: 1, mobile: false });
+    await setInput([fixture('viewer')]);
+    await waitFor('document.querySelector("main h2")?.textContent === "JB_OFFLINE_DEMO"');
+    await clickNode('DF_ORDERS');
+    await waitFor('document.querySelector("main h2")?.textContent === "DF_ORDERS"');
+    await waitFor('document.querySelectorAll(".canvas-node").length === 6 && document.querySelectorAll(".canvas [data-edge]").length === 6');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".viewer-grid")).display'), 'grid');
+    assert.ok(await evaluate('document.querySelector(".canvas-surface").getBoundingClientRect().height > 430'));
+    await capture('viewer-dataflow.png');
+    await clickNode('QR_ORDERS');
+    await waitFor('document.querySelector("main h2")?.textContent === "QR_ORDERS"');
+    await evaluate('[...document.querySelectorAll(".field-select")].find((item) => item.textContent === "CUSTOMER_NAME").click()');
+    await waitFor('document.querySelector(".expression")?.textContent === "rtrim_blanks(SRC_ORDERS.CUSTOMER_NAME)"');
+    await capture('viewer-query.png');
+    await clickButton('WHERE');
+    await waitFor('document.querySelector(".expression")?.textContent.includes("SRC_ORDERS.ORDER_ID > 0")');
+    await clickRow('Datastores');
+    await waitFor('document.querySelector(".tree-scroll").textContent.includes("DS_DEMO")');
+    await clickRow('DS_DEMO', 'dblclick');
+    await waitFor('document.querySelector("main h2")?.textContent === "DS_DEMO"');
+    assert.ok(await evaluate('document.querySelector("main").textContent.includes("Tables (2)")'));
+    await clickButton('ORDERS');
+    await waitFor('document.querySelector("main h2")?.textContent === "ORDERS"');
+    assert.ok(await evaluate('document.querySelector("main .field-table").textContent.includes("ORDER_IDINTfalsePrimary")'));
+    assert.equal(await evaluate('/WITHHELD|https:\\/\\//.test(document.body.innerText)'), false);
+    assert.equal(await evaluate('document.querySelector("main script, aside script, iframe, img") === null'), true);
+
+    await setInput([fixture('malformed')]);
+    await waitFor('document.querySelector("[role=alert]")?.textContent.includes("malformed XML")');
+    await waitFor('document.querySelector("[role=alert]")?.textContent.includes("previous file is still open")');
+    assert.equal(await evaluate('document.querySelector("main h2")?.textContent'), 'ORDERS');
+
+    await setInput([fixture('calls')]);
+    await waitFor('document.querySelector("main h2")?.textContent === "JB_BRANCHES"');
+    await clickButton('Expand JB_BRANCHES');
+    await waitFor('document.querySelector("aside").textContent.includes("Ambiguous definition")');
+    await clickRow('Try');
+    await waitFor('document.querySelector("[aria-label=\"Expand WF_DEMO\"]")');
+    await clickButton('Expand WF_DEMO');
+    await waitFor('document.querySelector("[aria-label=\"Expand WF_CYCLE\"]")');
+    await clickButton('Expand WF_CYCLE');
+    await waitFor('document.querySelector("aside").textContent.includes("Recursive call")');
+    await clickRow('Catch');
+    await waitFor('[...document.querySelectorAll("aside .tree-name")].filter((item) => item.textContent === "DF_DEMO").length === 3');
+    await clickRow('Try');
+    await waitFor('!document.querySelector("aside").textContent.includes("Recursive call")');
+
+    await evaluate(`(() => {
+      const input = document.querySelector('input[type=file]');
+      const selected = new DataTransfer();
+      const xml = '<?xml-stylesheet type="text/xsl" href="https://example.invalid/WITHHELD_PI"?>'
+        + '<DataIntegratorExport><script xmlns="http://www.w3.org/1999/xhtml">globalThis.executed = true</script>'
+        + '<xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="file:///WITHHELD_FILE"/></DataIntegratorExport>';
+      selected.items.add(new File([xml], 'inert.xml', { type: 'application/xml' }));
+      input.files = selected.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitFor('document.querySelector("main")?.textContent.includes("No supported inspector is available")');
+    assert.equal(await evaluate('globalThis.executed === undefined'), true);
+    assert.equal(await evaluate('!document.body.innerText.includes("WITHHELD")'), true);
+
+    await evaluate('document.querySelector(".toolbar .secondary").click()');
+    await waitFor('document.querySelector("main h2")?.textContent === "Open a BODS XML export"');
+    assert.equal(await evaluate('localStorage.length + sessionStorage.length'), 0);
+    assert.deepEqual(await evaluate('indexedDB.databases()'), []);
+    await page('Page.reload');
+    await waitFor('document.querySelector("main h2")?.textContent === "Open a BODS XML export"');
+    assert.ok(requests.length > 0);
+    assert.ok(requests.every((url) => url === htmlUrl.href), 'The page requested only the standalone HTML');
+    assert.deepEqual(failures, []);
+    t.diagnostic(`${product}, file://, offline, no additional page requests`);
+  } finally {
+    if (browser.exitCode === null && browser.signalCode === null) {
+      await send('Browser.close').catch(() => browser.kill());
+    }
+    await exited;
+    if (resolve(profile).startsWith(profilePrefix)) await rm(profile, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

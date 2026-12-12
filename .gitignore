@@ -1,0 +1,15 @@
+/node_modules/
+/dist/
+/.npm-cache/
+/tests/offline/.profile/
+*.xml
+!/tests/fixtures/foundation.xml
+!/tests/fixtures/calls.xml
+!/tests/fixtures/malformed.xml
+!/tests/fixtures/viewer.xml
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+/exports/

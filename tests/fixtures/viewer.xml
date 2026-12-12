@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataIntegratorExport repositoryVersion="14.4.0.0000" productVersion="14.4.0.565">
+  <DIJob name="JB_OFFLINE_DEMO">
+    <DIVariables><DIElement name="$RUN_ID" paramType="GLOBAL" datatype="INT" value="WITHHELD_VARIABLE_VALUE"/></DIVariables>
+    <DISteps>
+      <DIScript><DIUIOptions><DIAttribute name="ui_display_name" value="SR_PREPARE"/><DIAttribute name="ui_script_text" value="WITHHELD_SCRIPT"/></DIUIOptions><DIAssignmentStep name="WITHHELD_ASSIGNMENT"/></DIScript>
+      <DITryStep><DISteps><DICallStep calledObjectType="Dataflow" name="DF_ORDERS"/></DISteps>
+        <DICatch><DISteps><DIScript/></DISteps></DICatch>
+      </DITryStep>
+    </DISteps>
+  </DIJob>
+  <DIDataflow name="DF_ORDERS">
+    <DITransforms>
+      <DIDatabaseTableTarget datastoreName="DS_DEMO" ownerName="REPORTING" tableName="ORDERS"><DIInputView name="Merge"/></DIDatabaseTableTarget>
+      <DIFileTarget formatName="ORDER_FORMAT" filename="file:///WITHHELD_OUTPUT"><DIInputView name="Merge"/></DIFileTarget>
+      <DIQuery>
+        <DISchema name="QR_ORDERS">
+          <DIElement name="ORDER_ID" datatype="INT"><DIAttributes><DIAttribute name="ui_mapping_text" value="SRC_ORDERS.ORDER_ID"/></DIAttributes></DIElement>
+          <DIElement name="CUSTOMER_NAME" datatype="VARCHAR" size="40"><DIAttributes><DIAttribute name="ui_mapping_text" value="rtrim_blanks(SRC_ORDERS.CUSTOMER_NAME)"/></DIAttributes></DIElement>
+          <DIElement name="LABEL" datatype="VARCHAR" size="10"><DIAttributes><DIAttribute name="ui_mapping_text" value="' A &amp; B  '"/></DIAttributes></DIElement>
+        </DISchema>
+        <DISelect>
+          <DIProjection>
+            <DIExpression expr="SRC_ORDERS.ORDER_ID"><COLUMN_REFERENCE qualifier1="SRC_ORDERS" column="ORDER_ID"/></DIExpression>
+            <DIExpression expr="rtrim_blanks(SRC_ORDERS.CUSTOMER_NAME)"><FUNCTION_CALL name="rtrim_blanks"/></DIExpression>
+            <DIExpression expr="' A &amp; B  '"><CONSTANT value=" A &amp; B  "/></DIExpression>
+          </DIProjection>
+          <DIFrom><DITableSpec name="SRC_ORDERS"/></DIFrom>
+          <DIFrom><DITableSpec name="SRC_FILE"/></DIFrom>
+          <DIWhere><DIExpression expr="SRC_ORDERS.ORDER_ID = SRC_FILE.ORDER_ID AND&#10;SRC_ORDERS.ORDER_ID &gt; 0"/></DIWhere>
+          <DIOrderBys><DIOrderBy direction="DESC"><DIExpression expr="SRC_ORDERS.ORDER_ID"/></DIOrderBy></DIOrderBys>
+        </DISelect>
+        <DIAttributes><DIAttribute name="run_as_separate_process" value="yes"/></DIAttributes>
+      </DIQuery>
+      <DITransformCall name="Merge"><DIInputView name="QR_ORDERS"/><DIInputView name="SRC_FILE"/><DISchema name="Merge"/></DITransformCall>
+      <DIFileSource formatName="ORDER_FORMAT" filename="file:///WITHHELD_SOURCE">
+        <DIOutputView name="SRC_FILE"/>
+      </DIFileSource>
+      <DIDatabaseTableSource datastoreName="DS_DEMO" ownerName="STAGING" tableName="ORDERS">
+        <DIOutputView name="SRC_ORDERS"/>
+        <DIAttributes><DIAttribute name="array_fetch_size" value="250"/><DIAttribute name="connection_port" value="WITHHELD_PORT"/></DIAttributes>
+      </DIDatabaseTableSource>
+    </DITransforms>
+  </DIDataflow>
+  <DIDatabaseDatastore name="DS_DEMO">
+    <DIAttributes>
+      <DIAttribute name="password" value="WITHHELD_PASSWORD"/>
+      <DIAttribute name="configurations"><DSConfigurations><DSConfiguration><sql_server_dataserver>WITHHELD_HOST</sql_server_dataserver><user>WITHHELD_USER</user></DSConfiguration></DSConfigurations></DIAttribute>
+    </DIAttributes>
+  </DIDatabaseDatastore>
+  <DITable name="ORDERS" datastore="DS_DEMO" owner="STAGING" database="WITHHELD_DATABASE">
+    <DIColumn name="ORDER_ID" datatype="INT" nullable="false"/>
+    <DIColumn name="CUSTOMER_NAME" datatype="VARCHAR" size="40" nullable="true"/>
+    <DIPrimaryKey><DIPrimaryKeyColumn name="ORDER_ID"/></DIPrimaryKey>
+    <DITableIndex name="WITHHELD_INDEX_NAME" unique="true"><DIIndexColumn name="ORDER_ID"/></DITableIndex>
+  </DITable>
+  <DITable name="ORDERS" datastore="DS_DEMO" owner="REPORTING" database="WITHHELD_DATABASE">
+    <DIColumn name="NET_AMOUNT" datatype="DECIMAL" precision="12" scale="2" nullable="true"/>
+  </DITable>
+  <DIFlatFileDatastore name="ORDER_FORMAT">
+    <DISchema><DIElement name="ORDER_ID" datatype="INT"/></DISchema>
+    <DIAttributes><DIAttribute name="column_delimiter" value=","/><DIAttribute name="root_dir" value="/WITHHELD_ROOT"/></DIAttributes>
+  </DIFlatFileDatastore>
+</DataIntegratorExport>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataIntegratorExport repositoryVersion="14.4.0.0000" productVersion="14.4.0.565">
+  <DIJob name="JB_DEMO" typeId="2">
+    <DIVariables>
+      <DIElement paramType="GLOBAL" name="$DEMO" value="WITHHELD_VARIABLE"/>
+    </DIVariables>
+    <DISteps>
+      <DICallStep typeId="0" calledObjectType="Dataflow" name="DF_Démo &amp; Review"/>
+    </DISteps>
+  </DIJob>
+  <DIDataflow name="DF_Démo &amp; Review">
+    <DITransforms>
+      <DIQuery>
+        <DISchema name="QR_DEMO">
+          <DIElement name="FIELD_A" datatype="VARCHAR"/>
+        </DISchema>
+        <DISelect>
+          <DIProjection><DIExpression expr="'&lt;script&gt;WITHHELD_EXPRESSION&lt;/script&gt;'"/></DIProjection>
+          <DIFrom><DITableSpec name="SRC_DEMO"/></DIFrom>
+        </DISelect>
+      </DIQuery>
+      <DIDatabaseTableTarget datastoreName="DS_DEMO" ownerName="DEMO_OWNER" tableName="TARGET_DEMO">
+        <DIInputView name="QR_DEMO"/>
+      </DIDatabaseTableTarget>
+      <DIDatabaseTableSource datastoreName="DS_DEMO" ownerName="DEMO_OWNER" tableName="SOURCE_DEMO">
+        <DIOutputView name="SRC_DEMO"/>
+      </DIDatabaseTableSource>
+      <DITransformCall name="Merge"><DISchema name="Merge"/></DITransformCall>
+      <DIFileTarget filename="https://example.invalid/WITHHELD_OUTPUT"><DIInputView name="QR_DEMO"/></DIFileTarget>
+      <DITransformCall name="WITHHELD_TRANSFORM"><DISchema name="WITHHELD_UNKNOWN_SCHEMA"/></DITransformCall>
+      <DIUnfamiliarTransform name="WITHHELD_UNKNOWN">
+        <DIQuery><DISchema name="WITHHELD_NESTED"/></DIQuery>
+      </DIUnfamiliarTransform>
+    </DITransforms>
+  </DIDataflow>
+  <DITable name="TABLE_DEMO" datastore="DS_DEMO" owner="DEMO_OWNER" database="WITHHELD_DATABASE">
+    <DIColumn name="FIELD_A" datatype="VARCHAR"/>
+  </DITable>
+  <DIFlatFileDatastore name="FORMAT_DEMO">
+    <DIAttributes><DIAttribute name="root_dir" value="WITHHELD_PATH"/></DIAttributes>
+  </DIFlatFileDatastore>
+  <DIDatabaseDatastore name="DS_DEMO">
+    <DIAttributes>
+      <DIAttribute name="password" value="WITHHELD_PASSWORD"/>
+      <DIAttribute name="server" value="https://example.invalid/WITHHELD_SERVER"/>
+      <DIAttribute name="user" value="WITHHELD_USER"/>
+    </DIAttributes>
+  </DIDatabaseDatastore>
+  <DIScriptFunction name="FN_DEMO"><DIScript>WITHHELD_BODY</DIScript></DIScriptFunction>
+  <DIUnfamiliarDefinition name="WITHHELD_DEFINITION"><DIJob name="WITHHELD_NESTED_JOB"/></DIUnfamiliarDefinition>
+</DataIntegratorExport>

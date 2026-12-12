@@ -1,0 +1,232 @@
+import { AlertTriangle, ArrowLeft, ChevronRight, FileCode2, PanelLeft, PanelRight, Search, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { definitionLabels, nodeLabels } from '../bods/types.ts';
+import type { Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
+import { makeDiagram } from '../layout.ts';
+import { FlowCanvas } from './FlowCanvas.tsx';
+import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from './Inspectors.tsx';
+import { ObjectExplorer } from './ObjectExplorer.tsx';
+import type { Selection } from './ObjectExplorer.tsx';
+
+interface Tab { id: string; from?: string; field?: number; revision?: number }
+interface SearchHit { id: string; label: string; context: string; field?: number }
+
+function items(model: ExplorerModel) {
+  const nodes = new Map<string, { node: FlowNode; flow: Definition }>();
+  const steps = new Map<string, { step: Step; flow: Definition }>();
+  const hits: SearchHit[] = [];
+  for (const definition of model.definitions) {
+    hits.push({ id: definition.id, label: definition.label, context: definitionLabels[definition.kind] });
+    for (const node of definition.nodes) {
+      nodes.set(node.id, { node, flow: definition });
+      hits.push({ id: node.id, label: node.label, context: definition.label });
+      node.query?.fields.forEach(({ name }, field) => hits.push({ id: node.id, label: name, context: node.label, field }));
+    }
+    for (const { name } of definition.fields) hits.push({ id: definition.id, label: name, context: definition.label });
+    const blocks = [definition.steps];
+    for (const block of blocks) for (const step of block) {
+      steps.set(step.id, { step, flow: definition });
+      if (step.kind === 'try' || step.kind === 'catch') blocks.push(step.steps);
+    }
+  }
+  return { nodes, steps, hits };
+}
+
+function ResizeHandle({ side, width, resize }: { side: 'left' | 'right'; width: number; resize: (width: number) => void }) {
+  const start = useRef<{ x: number; width: number } | null>(null);
+  const direction = side === 'left' ? 1 : -1;
+  return <div className="resize-handle" role="separator" aria-orientation="vertical" aria-valuemin={175} aria-valuemax={530}
+    aria-valuenow={width} aria-label={`Resize ${side === 'left' ? 'object explorer' : 'inspector'}`} tabIndex={0}
+    onPointerDown={(event) => {
+      if (event.button !== 0) return;
+      start.current = { x: event.clientX, width };
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    }}
+    onPointerMove={(event) => { if (start.current) resize(start.current.width + direction * (event.clientX - start.current.x)); }}
+    onPointerUp={() => { start.current = null; }} onPointerCancel={() => { start.current = null; }}
+    onKeyDown={(event) => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      resize(width + (event.key === 'ArrowRight' ? 1 : -1) * direction * 16);
+    }} />;
+}
+
+function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field?: number) => void }) {
+  const [term, setTerm] = useState('');
+  const search = term.trim().toLocaleLowerCase();
+  const matches = search ? hits.filter(({ label }) => label.toLocaleLowerCase().includes(search)) : [];
+  const jump = ({ id, field }: SearchHit) => { open(id, field); setTerm(''); };
+  return <div className="search-box">
+    <Search size={15} aria-hidden="true" />
+    <input aria-label="Search objects and fields" placeholder="Search objects and fields" value={term}
+      onChange={(event) => setTerm(event.target.value)} onKeyDown={(event) => {
+        if (event.key === 'Escape') setTerm('');
+        if (event.key === 'Enter' && matches[0]) jump(matches[0]);
+      }} />
+    {term && <button className="icon-button" aria-label="Clear search" onClick={() => setTerm('')}><X size={14} /></button>}
+    {search && <div className="search-results" aria-label="Search results">
+      {!matches.length && <p className="muted">No matching objects or fields.</p>}
+      {matches.slice(0, 40).map((hit, index) => <button key={index} onClick={() => jump(hit)}><strong>{hit.label}</strong><small>{hit.context}</small></button>)}
+      {matches.length > 40 && <p className="muted">Showing 40 of {matches.length} matches. Refine the search to narrow results.</p>}
+    </div>}
+  </div>;
+}
+
+export function Viewer({ filename, model }: { filename: string; model: ExplorerModel }) {
+  const index = useMemo(() => items(model), [model]);
+  const first = model.definitions.find(({ kind }) => kind === 'job') ?? model.definitions.find(({ kind }) => kind === 'workflow')
+    ?? model.definitions.find(({ kind }) => kind === 'dataflow') ?? model.definitions.find(({ kind }) => kind === 'datastore') ?? model.definitions[0];
+  const [tabs, setTabs] = useState<Tab[]>(first ? [{ id: first.id }] : []);
+  const [active, setActive] = useState(first?.id ?? 'file');
+  const [focused, setFocused] = useState<string>();
+  const [treeKey, setTreeKey] = useState(first?.id ?? 'file');
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [leftWidth, setLeftWidth] = useState(244);
+  const [rightWidth, setRightWidth] = useState(268);
+  const openSequence = useRef(0);
+
+  const describe = (id: string) => {
+    const definition = model.definitionsById.get(id);
+    const found = index.nodes.get(id);
+    if (definition) return { label: definition.label, type: definitionLabels[definition.kind] };
+    if (found) return { label: found.node.label, type: nodeLabels[found.node.kind] };
+    return { label: filename, type: 'XML export' };
+  };
+
+  function activate(id: string) {
+    setActive(id);
+    setTreeKey(id);
+    setFocused(undefined);
+  }
+
+  function open(id: string, field?: number, parent?: string) {
+    if (id === 'file') { activate(id); return; }
+    const from = parent ?? index.nodes.get(id)?.flow.id ?? (active !== id && active !== 'file' ? active : undefined);
+    const revision = field === undefined ? undefined : ++openSequence.current;
+    setTabs((current) => {
+      const existing = current.find((tab) => tab.id === id);
+      if (existing && field === undefined) return current;
+      return existing
+        ? current.map((tab) => tab.id === id ? { ...tab, field, revision } : tab)
+        : [...current, { id, from, field, revision }];
+    });
+    activate(id);
+  }
+
+  function dismiss(id: string) {
+    const position = tabs.findIndex((tab) => tab.id === id);
+    const rest = tabs.filter((tab) => tab.id !== id);
+    setTabs(rest);
+    if (active === id) activate(rest[Math.min(position, rest.length - 1)]?.id ?? 'file');
+  }
+
+  function selectTree(entry: Selection) {
+    setTreeKey(entry.key);
+    setFocused(entry.itemId ?? entry.definitionId);
+    if (entry.definitionId) setRightOpen(true);
+  }
+
+  function openTree(entry: Selection) {
+    if (entry.key === 'file') open('file');
+    else if (entry.canOpen && entry.definitionId) open(entry.itemId ?? entry.definitionId);
+  }
+
+  const descriptor = describe(active);
+  const definition = model.definitionsById.get(active);
+  const nodeView = index.nodes.get(active);
+  const currentTab = tabs.find((tab) => tab.id === active);
+  const parent = currentTab?.from;
+  const definitionGraph = definition?.kind === 'job' || definition?.kind === 'workflow' || definition?.kind === 'dataflow' ? definition : undefined;
+  const diagram = useMemo(() => definitionGraph && makeDiagram(definitionGraph, model.definitionsById), [definitionGraph, model.definitionsById]);
+  const selectedNode = focused ? index.nodes.get(focused)?.node : nodeView?.node;
+  const selectedStep = focused ? index.steps.get(focused)?.step : undefined;
+  const selectedDefinition = focused ? model.definitionsById.get(focused) : definition;
+  const diagnosticOwner = focused
+    ? index.nodes.get(focused)?.flow.id ?? index.steps.get(focused)?.flow.id ?? selectedDefinition?.id
+    : nodeView?.flow.id ?? definition?.id;
+  const warnings = diagnosticOwner ? model.diagnostics.filter((item) => item.definitionId === diagnosticOwner &&
+    (!selectedNode || !item.nodeId || item.nodeId === selectedNode.id)) : model.diagnostics;
+  const clamp = (width: number) => Math.min(530, Math.max(175, width));
+
+  return <>
+    <div className="workspace-tools">
+      <button className="icon-button" aria-label={leftOpen ? 'Hide Object Explorer' : 'Show Object Explorer'} title="Toggle object explorer" onClick={() => setLeftOpen(!leftOpen)}><PanelLeft size={17} /></button>
+      <button className="file-link" onClick={() => open('file')}><FileCode2 size={15} />{filename}</button>
+      <SearchBox hits={index.hits} open={open} />
+      <button className="icon-button inspector-toggle" aria-label={rightOpen ? 'Hide Inspector' : 'Show Inspector'} title="Toggle inspector" onClick={() => setRightOpen(!rightOpen)}><PanelRight size={17} /></button>
+    </div>
+    <div className="viewer-grid" style={{ gridTemplateColumns: `${leftOpen ? `minmax(0, min(${leftWidth}px, 34vw)) 5px ` : ''}minmax(0, 1fr)${rightOpen ? ` 5px minmax(0, min(${rightWidth}px, 34vw))` : ''}` }}>
+      {leftOpen && <>
+        <aside className="explorer-panel" aria-labelledby="explorer-title">
+          <h2 id="explorer-title" className="pane-heading">Object Explorer</h2>
+          <div className="tree-scroll"><ObjectExplorer filename={filename} model={model} selectedKey={treeKey} onSelect={selectTree} onOpen={openTree} /></div>
+        </aside>
+        <ResizeHandle side="left" width={leftWidth} resize={(width) => setLeftWidth(clamp(width))} />
+      </>}
+      <main className="main-panel">
+        <nav className="tabs" aria-label="Open objects">
+          <button className="tab-file" aria-current={active === 'file' ? 'page' : undefined} onClick={() => activate('file')} title="XML export"><FileCode2 size={16} /><span className="visually-hidden">XML export</span></button>
+          {tabs.map(({ id }) => <div className="object-tab" key={id} data-active={id === active}>
+            <button aria-current={id === active ? 'page' : undefined} onClick={() => activate(id)}>{describe(id).label}</button>
+            <button className="tab-close" aria-label={`Close tab ${describe(id).label}`} onClick={() => dismiss(id)}><X size={14} /></button>
+          </div>)}
+        </nav>
+        <header className="object-header">
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            {parent && <button className="icon-button" aria-label="Back to parent object" onClick={() => open(parent)}><ArrowLeft size={15} /></button>}
+            <button onClick={() => activate('file')}>{filename}</button>
+            {parent && <><ChevronRight size={13} /><button onClick={() => open(parent)}>{describe(parent).label}</button></>}
+            {active !== 'file' && <><ChevronRight size={13} /><span>{descriptor.type}</span></>}
+          </nav>
+          <div className="object-heading"><h2>{descriptor.label}</h2>
+            {definitionGraph?.kind === 'dataflow' && <span>{definitionGraph.nodes.length} nodes · {definitionGraph.edges.length} edges</span>}
+            {nodeView?.node.query && <span>{nodeView.node.query.fields.length} output fields</span>}
+          </div>
+        </header>
+        {diagram && <FlowCanvas key={active} diagram={diagram} selectedId={focused} select={(id) => { setFocused(id); setRightOpen(true); }}
+          open={(id) => open(id, undefined, active)} />}
+        {nodeView?.node.query && <QueryInspector key={`${active}/${currentTab?.revision ?? 0}`} node={nodeView.node}
+          flow={nodeView.flow} definitions={model.definitionsById} initialField={currentTab?.field} open={(id) => open(id)} />}
+        {nodeView && !nodeView.node.query && <div className="detail-content detail-scroll"><NodeInspector node={nodeView.node} definitions={model.definitionsById} open={(id) => open(id)} /></div>}
+        {definition && !definitionGraph && <div className="detail-scroll"><DefinitionInspector definition={definition}
+          definitions={model.definitionsById} open={(id) => open(id)} /></div>}
+        {active === 'file' && <div className="detail-content detail-scroll">
+          <p className="muted">Repository {model.repositoryVersion ?? 'unknown'} · Product {model.productVersion ?? 'unknown'}</p>
+          <h3>Export contents</h3>
+          {!model.definitions.length && <p>No object definitions in this export.</p>}
+          <ul className="definition-list">{model.definitions.map((entry) => <li key={entry.id}><button className="inline-link" onClick={() => open(entry.id)}>
+            {entry.label}</button><small>{definitionLabels[entry.kind]}</small></li>)}</ul>
+        </div>}
+      </main>
+      {rightOpen && <>
+        <ResizeHandle side="right" width={rightWidth} resize={(width) => setRightWidth(clamp(width))} />
+        <aside className="inspector-panel" aria-label="Object Inspector">
+          <h2 className="pane-heading">Inspector</h2>
+          <div className="inspector-scroll">
+            {selectedNode && <NodeInspector node={selectedNode} definitions={model.definitionsById} open={(id) => open(id)} />}
+            {selectedStep && <StepInspector step={selectedStep} open={(id) => open(id)} />}
+            {selectedDefinition && <><p className="object-type">{definitionLabels[selectedDefinition.kind]}</p><h3 className="inspector-title">{selectedDefinition.label}</h3>
+              {selectedDefinition.id !== active && <button className="inline-link" onClick={() => open(selectedDefinition.id)}>Open object</button>}
+              {(selectedDefinition.kind === 'job' || selectedDefinition.kind === 'workflow') && <>
+                <h4>Declared variables</h4>{selectedDefinition.fields.length
+                  ? <Fields fields={selectedDefinition.fields} /> : <p className="muted">No variable declarations in this export.</p>}
+              </>}
+              {focused && selectedDefinition.id !== active && ['datastore', 'table', 'fileFormat', 'scriptFunction', 'unknown'].includes(selectedDefinition.kind)
+                && <DefinitionInspector definition={selectedDefinition} definitions={model.definitionsById} open={(id) => open(id)} />}
+            </>}
+            {!selectedNode && !selectedStep && !selectedDefinition && <p className="muted">Select an object to inspect it.</p>}
+            {warnings.length > 0 && <details className="warning-list" open>
+              <summary><AlertTriangle size={15} /> Warnings ({warnings.length})</summary>
+              <ul>{warnings.map(({ code, message, definitionId, nodeId }, indexInList) =>
+                <li key={indexInList}><small>{code}</small>{!diagnosticOwner && (nodeId || definitionId) && <strong>{describe(nodeId ?? definitionId!).label}</strong>}{message}</li>)}</ul>
+            </details>}
+          </div>
+        </aside>
+      </>}
+    </div>
+    <footer className="status-bar"><span>Local XML · Read-only</span><span>{descriptor.label}</span>
+      <button onClick={() => setRightOpen(true)}>{warnings.length ? `${warnings.length} viewer warnings` : 'No viewer warnings'}</button>
+    </footer>
+  </>;
+}
