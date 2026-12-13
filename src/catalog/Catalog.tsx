@@ -19,8 +19,11 @@ const yieldToBrowser = () => new Promise<void>(resolve => setTimeout(resolve, 0)
 const mib = (value: number) => (value / 1024 ** 2).toFixed(1);
 const REVIEW_PAGE = 25;
 
-export function Catalog() {
-  const [state, setState] = useState<Snapshot>();
+export function Catalog({ state, onSnapshot, target }: {
+  state?: Snapshot;
+  onSnapshot: (snapshot: Snapshot) => void;
+  target?: { id: string; sequence: number };
+}) {
   const current = useRef<Snapshot | undefined>(undefined);
   const baseline = useRef<Snapshot | undefined>(undefined);
   const [requested, setRequested] = useState<number>();
@@ -56,7 +59,7 @@ export function Catalog() {
   function setSnapshot(snapshot: Snapshot, opened = false) {
     if (opened) { baseline.current = snapshot; setRequested(undefined); }
     current.current = snapshot;
-    setState(snapshot);
+    onSnapshot(snapshot);
   }
   function canReplace() {
     return current.current === baseline.current || !current.current ||
@@ -266,7 +269,7 @@ export function Catalog() {
       <button className="tool-button" onClick={cancelImport}>Cancel Import</button>}</div>}
     {error && !pending && <p className="load-error" role="alert">{error}</p>}
     {notice && <p className="catalog-banner" role="status">{notice}</p>}
-    {state ? <CatalogBrowser key={state.profileId} snapshot={state} locked={locked} remove={key => void remove(key)} /> :
+    {state ? <CatalogBrowser key={state.profileId} snapshot={state} locked={locked} remove={key => void remove(key)} target={target} /> :
       <main className="start-view"><div className="empty-state"><h2>Local Metadata Catalog</h2>
         <p>Create a profile for approved BODS metadata or reopen a previously saved catalog JSON.</p>
       </div></main>}
@@ -280,6 +283,7 @@ export function Catalog() {
           {' '}{pending.snapshot.records.length} definitions · {pending.snapshot.conflicts.length} conflicts</p>}
         {proposal && <>
           <p>Destination profile <strong>{proposal.review.base.profileLabel}</strong> · Revision {proposal.review.base.revision}</p>
+          {proposal.kind === 'import' && <p>For new or revised working objects, import the approved export after authorized native BODS validation.</p>}
           <ul>{proposal.reports.map((report, i) => <li key={i}>{report}</li>)}</ul>
           <p>{[...counts].map(([status, count]) => `${count} ${status === 'identical' ? 'identical retained metadata' : status}`).join(' · ') || 'No eligible definitions.'}</p>
           <div className="catalog-review-scroll">

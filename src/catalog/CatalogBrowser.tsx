@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { makeDiagram } from '../layout.ts';
 import { FlowCanvas } from '../components/FlowCanvas.tsx';
 import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from '../components/Inspectors.tsx';
@@ -10,8 +10,8 @@ import type { Snapshot } from './types.ts';
 const PAGE = 50;
 interface Selection { id: string; child?: string; field?: number }
 
-export function CatalogBrowser({ snapshot, remove, locked }: {
-  snapshot: Snapshot; remove: (key: string) => void; locked: boolean;
+export function CatalogBrowser({ snapshot, remove, locked, target }: {
+  snapshot: Snapshot; remove: (key: string) => void; locked: boolean; target?: { id: string; sequence: number };
 }) {
   const view = useMemo(() => catalogView(snapshot), [snapshot]);
   const [selection, setSelection] = useState<Selection>();
@@ -22,6 +22,12 @@ export function CatalogBrowser({ snapshot, remove, locked }: {
   const [page, setPage] = useState(0);
   const [sequence, setSequence] = useState(0);
   const [focused, setFocused] = useState<string>();
+  useEffect(() => {
+    if (target) {
+      setSelection({ id: target.id });
+      setFocused(undefined);
+    }
+  }, [target]);
   const open = (id: string) => { setSelection({ id }); setFocused(undefined); };
   const choose = (hit: Selection) => { setSelection(hit); setFocused(undefined); setSequence(i => i + 1); };
   const active = selection && view.definitions.get(selection.id);

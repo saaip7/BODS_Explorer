@@ -1,4 +1,4 @@
-# BODS Explorer v0.2.0
+# BODS Explorer v0.2.1
 
 Open `dist/index.html` directly in Edge or Chrome and use **Open XML** to choose a local SAP Data Services export. For a synthetic walkthrough, open `tests/fixtures/viewer.xml`, then double-click **DF_ORDERS** and **QR_ORDERS**. Use the Object Explorer to open **DS_DEMO** under Datastores and inspect its two table schemas.
 
@@ -15,7 +15,17 @@ Use **Export Backup** for a separate copy and **Restore / Merge Backup** to revi
 
 The catalog preserves approved logical metadata and verified graph connections. It retains direct column mappings with matching structured references, safe column-to-column conditions, and supported sorting. Expressions containing literals or free-form logic are withheld. Project job references with unverified identity, unknown transform internals, and database-qualified references with protected discriminators remain visibly unresolved. Snapshots are read-only metadata and can contain confidential logical names. Keep them in approved local storage.
 
-See [catalog acceptance results](docs/METADATA_CATALOG_SPEC.md#v020-implementation-and-acceptance) for verified behavior and browser limitations.
+See [repository acceptance results](docs/METADATA_CATALOG_SPEC.md#v021-repository-acceptance-results) for verified behavior and browser limitations.
+
+## Develop against an approved reference repository
+
+1. Open your existing schemaVersion 1 catalog JSON in **Metadata Catalog** and confirm the profile and approved origin. The profile stays active as you switch modes and open working exports.
+2. Choose **Prepare AI Context**, select approved objects, and review the suggested dependencies. Preview the exact package and approve its intended use before downloading it. Use it with separately approved templates and business rules in your authorized workflow.
+3. Open the working XML. Select **Reference Checks** to filter results, navigate to a working object or Query field, and inspect the approved reference. A **Catalog reference** label identifies read-only schema metadata from that profile and revision.
+4. Resolve missing prerequisites or correct the working XML. The catalog can show which references are registered in its snapshot. An absent object may still exist in the live repository.
+5. After authorized native BODS validation, use **Import Trusted XML** to review a new approved export and register the changes. The working file is checked again automatically. Use **Save Catalog As JSON** for the revised repository.
+
+Context packages are separate JSON files. They contain a reviewed selection, coverage and known missing dependencies. Reopen a catalog snapshot to resume development in another browser session.
 
 ## Correct a direct mapping in your XML
 

@@ -220,6 +220,9 @@ export function readSnapshot(json: string) {
   let value: unknown;
   try { value = JSON.parse(json); }
   catch { throw new Error('The selected file does not contain valid catalog JSON.'); }
+  if (plain(value) && value.packageKind === 'bods-reference-context') {
+    throw new Error('This is a reference context package. Select an approved catalog snapshot.');
+  }
   return validateSnapshot(value);
 }
 export async function serializeSnapshot(snapshot: Snapshot) {

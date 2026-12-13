@@ -1,15 +1,16 @@
 import { AlertTriangle, ArrowLeft, ChevronRight, FileCode2, PanelLeft, PanelRight, Search, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { definitionLabels, nodeLabels } from '../bods/types.ts';
-import type { Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
+import type { ClauseName, Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
 import { makeDiagram } from '../layout.ts';
 import { FlowCanvas } from './FlowCanvas.tsx';
 import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from './Inspectors.tsx';
 import { useMappings } from './MappingEditor.tsx';
 import { ObjectExplorer } from './ObjectExplorer.tsx';
 import type { Selection } from './ObjectExplorer.tsx';
+import { ReferenceIndicator, useReference } from '../repository/presentation.tsx';
 
-interface Tab { id: string; from?: string; field?: number; revision?: number }
+interface Tab { id: string; from?: string; field?: number; revision?: number; clause?: ClauseName }
 interface SearchHit { id: string; label: string; context: string; field?: number }
 
 function items(model: ExplorerModel) {
@@ -75,6 +76,8 @@ function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field
 
 export function Viewer({ filename, model }: { filename: string; model: ExplorerModel }) {
   const session = useMappings();
+  const request = useReference()?.focus;
+  const lastRequest = useRef<number>(0);
   const index = useMemo(() => items(model), [model]);
   const first = model.definitions.find(({ kind }) => kind === 'job') ?? model.definitions.find(({ kind }) => kind === 'workflow')
     ?? model.definitions.find(({ kind }) => kind === 'dataflow') ?? model.definitions.find(({ kind }) => kind === 'datastore') ?? model.definitions[0];
@@ -102,19 +105,32 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
     setFocused(undefined);
   }
 
-  function open(id: string, field?: number, parent?: string) {
+  function open(id: string, field?: number, parent?: string, clause?: ClauseName) {
     if (id === 'file') { activate(id); return; }
     const from = parent ?? index.nodes.get(id)?.flow.id ?? (active !== id && active !== 'file' ? active : undefined);
-    const revision = field === undefined ? undefined : ++openSequence.current;
+    const revision = field === undefined && !clause ? undefined : ++openSequence.current;
     setTabs((current) => {
       const existing = current.find((tab) => tab.id === id);
-      if (existing && field === undefined) return current;
+      if (existing && revision === undefined) return current;
       return existing
-        ? current.map((tab) => tab.id === id ? { ...tab, field, revision } : tab)
-        : [...current, { id, from, field, revision }];
+        ? current.map((tab) => tab.id === id ? { ...tab, field, revision, clause } : tab)
+        : [...current, { id, from, field, revision, clause }];
     });
     activate(id);
   }
+
+  useEffect(() => {
+    if (!request || request.sequence === lastRequest.current) return;
+    lastRequest.current = request.sequence;
+    if (request.child && index.nodes.has(request.child)) open(request.child, request.field, request.definition, request.clause);
+    else if (model.definitionsById.has(request.definition)) {
+      open(request.definition);
+      if (request.child && index.steps.has(request.child)) {
+        setFocused(request.child);
+        setRightOpen(true);
+      }
+    }
+  });
 
   function dismiss(id: string) {
     const position = tabs.findIndex((tab) => tab.id === id);
@@ -182,6 +198,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
             {active !== 'file' && <><ChevronRight size={13} /><span>{descriptor.type}</span></>}
           </nav>
           <div className="object-heading"><h2>{descriptor.label}</h2>
+            <ReferenceIndicator id={active} />
             {definitionGraph?.kind === 'dataflow' && <span>{definitionGraph.nodes.length} nodes · {definitionGraph.edges.length} edges</span>}
             {nodeView?.node.query && <span>{nodeView.node.query.fields.length} output fields</span>}
           </div>
@@ -189,7 +206,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         {diagram && <FlowCanvas key={active} diagram={diagram} selectedId={focused} select={(id) => { setFocused(id); setRightOpen(true); }}
           open={(id) => open(id, undefined, active)} />}
         {nodeView?.node.query && <QueryInspector key={`${active}/${currentTab?.revision ?? 0}`} node={nodeView.node}
-          flow={nodeView.flow} definitions={model.definitionsById} initialField={currentTab?.field} open={(id) => open(id)} />}
+          flow={nodeView.flow} definitions={model.definitionsById} initialField={currentTab?.field} initialClause={currentTab?.clause} open={(id) => open(id)} />}
         {nodeView && !nodeView.node.query && <div className="detail-content detail-scroll"><NodeInspector node={nodeView.node} definitions={model.definitionsById} open={(id) => open(id)} /></div>}
         {definition && !definitionGraph && <div className="detail-scroll"><DefinitionInspector definition={definition}
           definitions={model.definitionsById} open={(id) => open(id)} /></div>}

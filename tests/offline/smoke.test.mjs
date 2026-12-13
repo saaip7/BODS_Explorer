@@ -57,7 +57,7 @@ function debuggingPipe(browser, onEvent) {
   };
 }
 
-test('standalone HTML, XML editing and portable catalog work offline in Chromium', { timeout: 90_000 }, async (t) => {
+test('standalone HTML, repository development workflow and XML editing work offline in Chromium', { timeout: 120_000 }, async (t) => {
   assert.deepEqual(await readdir(dist), ['index.html']);
   const html = await readFile(htmlUrl, 'utf8');
   assert.match(html, /Content-Security-Policy/);
@@ -285,6 +285,55 @@ test('standalone HTML, XML editing and portable catalog work offline in Chromium
     await freshWait('document.querySelector(".catalog-status").textContent.includes("Reopened snapshot")');
     await freshEval('[...document.querySelectorAll(".catalog-results button")].find(button => button.querySelector("strong").textContent === "DF_CATALOG").click()');
     await freshWait('document.querySelectorAll(".catalog-object .canvas [data-edge]").length === 2');
+    const clickFresh = label => freshEval(`[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})?.click()`);
+    const freshInput = async (selector, files) => {
+      const { root: pageRoot } = await newPage('DOM.getDocument');
+      const { nodeId: inputId } = await newPage('DOM.querySelector', { nodeId: pageRoot.nodeId, selector });
+      await newPage('DOM.setFileInputFiles', { nodeId: inputId, files });
+    };
+    await clickFresh('Prepare AI Context');
+    await freshWait('!!document.querySelector(".context-dialog[open]")');
+    await freshEval('[...document.querySelectorAll(".context-results label")].find(row => row.textContent.includes("DF_CATALOG")).querySelector("input").click()');
+    await clickFresh('Preview Context JSON');
+    await freshWait('document.querySelector(".context-json")?.textContent.includes("bods-reference-context")');
+    await freshEval('document.querySelector(".context-dialog .catalog-attest input").click()');
+    await clickFresh('Download Context JSON');
+    const aiPackage = 'BODS_Reference_Context_r1.json';
+    for (let i = 0; i < 100 && !(await readdir(profile)).includes(aiPackage); i++) await delay(100);
+    const contextData = JSON.parse(await readFile(join(profile, aiPackage), 'utf8'));
+    assert.equal(contextData.packageKind, 'bods-reference-context');
+    assert.ok(contextData.definitions.some(def => def.name === 'DF_CATALOG'));
+    await clickFresh('Close context');
+    await clickFresh('XML Explorer');
+    const workingPath = join(profile, 'rr-working.xml');
+    const approvedPath = join(profile, 'rr-approved.xml');
+    const example = await readFile(fixture('reference-only'), 'utf8');
+    await writeFile(workingPath, example.replace(/<DITable\b[\s\S]*?<\/DITable>/g, ''));
+    await writeFile(approvedPath, '<DataIntegratorExport><DIDatabaseDatastore name="DS_EXAMPLE"/><DITable name="LISTING" datastore="DS_EXAMPLE" owner="LAB"><DIColumn name="DISPLAY_NAME" datatype="VARCHAR" size="40"/></DITable></DataIntegratorExport>');
+    await freshInput('[aria-label="Select local XML"]', [workingPath]);
+    await freshWait('document.querySelector(".repository-bar").textContent.includes("check results")');
+    await clickFresh('Reference Checks');
+    await freshWait('document.querySelector(".reference-issues")?.textContent.includes("ITEM.SHORT_NAME")');
+    await freshEval('[...document.querySelectorAll(".reference-issues li")].find(row => row.textContent.includes("ITEM.SHORT_NAME")).querySelector("button").click()');
+    await freshWait('document.querySelector(".query-workspace .reference-provenance")?.textContent.includes("r1")');
+    await clickFresh('Manage Repository');
+    await freshInput('[aria-label="Select approved XML files"]', [approvedPath]);
+    await freshWait('!!document.querySelector(".catalog-dialog[open]")');
+    await freshEval('document.querySelector(".catalog-attest input").click()');
+    await clickFresh('Approve Selected Changes');
+    await freshWait('document.querySelector(".catalog-status")?.textContent.includes("Revision 2")');
+    await clickFresh('XML Explorer');
+    await freshWait('document.querySelector(".query-workspace .reference-provenance")?.textContent.includes("r2")');
+    await clickFresh('Manage Repository');
+    await clickFresh('Save Catalog As JSON');
+    const revised = filename.replace('_r1.json', '_r2.json');
+    for (let i = 0; i < 100 && !(await readdir(profile)).includes(revised); i++) await delay(100);
+    await freshInput('[aria-label="Select catalog JSON"]', [join(profile, revised)]);
+    await freshWait('!!document.querySelector(".catalog-dialog[open]")');
+    await freshEval('document.querySelector(".catalog-attest input").click()');
+    await freshEval('window.confirm = () => true');
+    await clickFresh('Open Approved Catalog');
+    await freshWait('document.querySelector(".catalog-status")?.textContent.includes("Reopened snapshot")');
     assert.ok(requests.length > 0);
     assert.ok(requests.every((url) => url === htmlUrl.href || url === relocated), 'The pages requested only the standalone HTML');
     assert.deepEqual(failures, []);

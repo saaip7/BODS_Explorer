@@ -273,7 +273,7 @@ export async function openMappingEditor(workspace: Workspace) {
       return { changes, model: previewModel(workspace.model, changes) };
     }
     const result = stage(edits);
-    return { changes: result.changes, model: result.workspace.model };
+    return { changes: result.changes, model: result.workspace.model, workspace: result.workspace };
   }
   return { fileIssue, fieldIssue, literals: Boolean(trial), previewOnly, apply, stage };
 }

@@ -2,9 +2,9 @@
 
 | Item | Value |
 | --- | --- |
-| Revision | 0.5 |
-| Status | v0.2.0 standalone catalog implemented. Live-browser acceptance pending |
-| Product scope | `PRD.md` revision 0.5 |
+| Revision | 0.6 |
+| Status | v0.2.1 repository integration implemented in standalone HTML. See repository acceptance results for pending checks |
+| Product scope | `PRD.md` revision 0.6 |
 | XML evidence | `BODS_XML_SPEC.md` |
 | Developer instructions | `AGENTS.md` |
 | Host contract | `VSCODE_EXTENSION_SPEC.md` |
@@ -14,7 +14,7 @@
 
 Build a small, offline application that previews exported SAP Data Services XML. Optimize for accurate visual inspection, not for recreating the BODS runtime or implementing a general ETL language. The first usable release is read-only (P0). Limited mapping replacement and Save As belong to the separately gated P1 extension.
 
-Development uses Node.js on the personal laptop. The production artifact is one self-contained HTML file for an approved corporate browser. No Node.js, server, database, SAP connection, AI API, authentication, or external assets are required at runtime. Corporate approval and actual managed-browser testing are still required. The v0.1.4 VS Code Desktop host has been tried by the user with satisfactory initial feedback. Preserve the shared core, standalone artifact and release gates. v0.2.0 adds portable metadata JSON save/load to the standalone HTML only; there is still no database server or separate end-user runtime.
+Development uses Node.js on the personal laptop. The production artifact is one self-contained HTML file for an approved corporate browser. No Node.js, server, database, SAP connection, AI API, authentication, or external assets are required at runtime. Corporate approval and actual managed-browser testing are still required. The v0.1.4 VS Code Desktop host has been tried by the user with satisfactory initial feedback. Preserve the shared core, standalone artifact and release gates. v0.2.0 established portable metadata JSON save/load in the standalone HTML; v0.2.1 adds active reference resolution, validation and approved context preparation; there is still no database server or separate end-user runtime.
 
 ### v0.1.3 implementation
 
@@ -252,7 +252,7 @@ export default defineConfig({
 });
 ```
 
-Use npm scripts for `dev`, `build`, `test` (non-watch for CI) and typechecking. The initial scaffold instructions above are historical. For v0.2.0, use the existing repository, lockfile and packaging scripts; do not recreate the scaffold or install proposed libraries solely to match it. Run `npm run build`, verify dist contains one HTML file with embedded JS/CSS/icons and no external assets, and open directly under `file://` in Edge/Chrome with network disabled. Inspect network activity (no attempted remote requests), file input, navigation, copy fallback and P1 download when enabled. Test actual corporate browser with IT approval, do not assume local scripts, downloads or clipboard are allowed. Dev server on localhost is not required at runtime. Build from clean source using `npm ci` and lockfile; distribute only reviewed artifact via approved channel.
+Use npm scripts for `dev`, `build`, `test` (non-watch for CI) and typechecking. The initial scaffold instructions above are historical. For v0.2.1, use the existing repository, lockfile and packaging scripts; do not recreate the scaffold or install proposed libraries solely to match it. Run `npm run build`, verify dist contains one HTML file with embedded JS/CSS/icons and no external assets, and open directly under `file://` in Edge/Chrome with network disabled. Inspect network activity (no attempted remote requests), file input, navigation, copy fallback and P1 download when enabled. Test actual corporate browser with IT approval, do not assume local scripts, downloads or clipboard are allowed. Dev server on localhost is not required at runtime. Build from clean source using `npm ci` and lockfile; distribute only reviewed artifact via approved channel.
 
 ### 11.1 VS Code Desktop host — v0.1.4 baseline
 
@@ -263,7 +263,7 @@ The linked preview contract is defined in VSCODE_EXTENSION_SPEC.md. User reports
 - Preserve standalone HTML and native validation gates. For future extension maintenance only, build the private offline VSIX using the existing packaging setup and tested engines.vscode; no Marketplace publication or separate end-user runtime.
 - The catalog is not the document source index. Catalog objects can outlive their source document and must never claim an editor location without matching current document identity/version and verified range.
 
-### 11.2 Local Metadata Catalog — v0.2.0 HTML-first architecture
+### 11.2 Local Metadata Catalog — existing v0.2.0 storage foundation
 
 See METADATA_CATALOG_SPEC.md for the full data contract and acceptance criteria. Keep current-document parsing and source synchronization independent from the catalog. The extension stays in maintenance mode; do not add its catalog commands, storage or UI.
 
@@ -290,13 +290,44 @@ No automatic path from working XML into trusted metadata. User approval is not p
 
 **State and storage:** immutable/revisioned in-memory snapshots with bounded explicit imports. Review is bound to profile/revision/candidate set; stale review requires re-review. Validate candidate before atomic in-memory swap, build indexes, retain current state on failure/cancel. Explicit Save Catalog As JSON validates, serializes, reparses and checks normalized equivalence before Blob download with a safe revisioned filename; never overwrite input JSON/XML through the app. Track dirty changes and last requested export revision, not a fictitious confirmed disk save. Warn on replacement/profile switch/clear/close with unexported changes (browser close warning is best effort). Explicit reload of saved file is the persistence verification. Old downloads and backups are user-managed; no silent synchronization across tabs, no background writes, no disk locking/atomic rename guarantees. Divergent revisions must be reviewed before merge. Restore validates JSON, requires trust attestation, and uses the same transaction rules. Corrupt input leaves existing state intact. Removal/clear updates active data and indexes; user must export the new snapshot and manage older copies.
 
-**UI:** add an HTML Catalog mode alongside existing XML Explorer, with New/Open Catalog, Import XML, Review, Save Catalog As JSON, search, profile label, provenance, revision/dirty status and remove/clear/restore. Reuse canvas and inspectors through a read-only adapter from retained catalog records; graph edges only from verified stored evidence, unknown nodes/fields shown explicitly. No original XML is required to visualize stored supported dataflows or control steps. Catalog navigation opens catalog objects, not source editor lines. Never enable P1 mutation or XML export from JSON. Keep current XML tabs and editing state independent. No functional placeholder controls for future validation/lineage.
+**UI baseline:** retain the HTML Catalog mode alongside existing XML Explorer, with New/Open Catalog, Import XML, Review, Save Catalog As JSON, search, profile label, provenance, revision/dirty status and remove/clear/restore. Reuse canvas and inspectors through a read-only adapter from retained catalog records; graph edges only from verified stored evidence, unknown nodes/fields shown explicitly. No original XML is required to visualize stored supported dataflows or control steps. Catalog navigation opens catalog objects, not source editor lines. Never enable P1 mutation or XML export from JSON. Keep working XML and editing state separate from repository mutation. The active profile is shared across HTML modes in v0.2.1. No functional placeholder controls for unimplemented lineage.
 
 **Suggested modules (adapt to actual repo):** `catalog/types`, `extract`, `identity`, `merge`, `index`, `schema`, browser `catalogFiles`, UI `CatalogExplorer`, `ImportReview`, `CatalogInspector`. Use existing framework and tests; no parallel application, database or required new dependency.
 
-**Later boundary:** v0.2.1 adds working-XML metadata fallback and catalog-based validation using scoped read-only lookup and coverage-aware results. v0.2.2 adds where-used and object dependency analysis in HTML. v0.2.3 adds approved minimized context export. Existing catalog links do not automatically rebind working XML or relax mapping/export gates.
+### 11.3 Active reference repository — v0.2.1 (current increment)
 
-**Implementation:** `src/catalog` projects the existing parser's model into allowlisted records and uses SHA-256 over canonical normalized content. Runtime validation checks structure, duplicate identities, Query alignment and edge endpoints. The profile adapter rebuilds lookups and renders approved catalog records through the existing canvas and inspectors. The active profile and pending review live in memory. XML Explorer keeps its own selection and editing state.
+The standalone app owns the approved active snapshot. The catalog UI retains its file, review and mutation workflow. Reference checks derive results from the open workspace, the current applied edit, and the active snapshot. The UI discards results when any of those inputs changes. Schema overlays and navigation targets live separately from the parsed model used by the mapping editor. Context export validates the reviewed selection again at download time and uses a distinct, explicitly rejected-as-catalog package format.
+
+```mermaid
+flowchart TD
+  A[Approved XML exports] --> B[Existing import review]
+  B --> C[Active reference snapshot]
+  D[Portable JSON] <-->|Explicit open / save| C
+  C --> E[Scoped lookup and coverage]
+  E --> F[Select and review context package]
+  F --> G[Approved external AI workflow - manual]
+  G --> H[Working XML - explicit open]
+  H --> I[Existing parser and local resolver]
+  E --> J[Deterministic validator and schema overlay]
+  I --> J
+  J --> K[Graph, Query inspector, issue navigation]
+  K --> L[Manual correction / authorized native BODS testing]
+  L -->|Approved export only| B
+```
+
+**App state and lifecycle.** Lift the existing catalog session state above the mode switch; do not create separate competing catalogs. Keep `activeProfile`, catalog revision/fingerprint, working XML identity/revision and validation results separate. Activation of an approved JSON snapshot, import/remove/clear/profile switch and working XML open or applied edit invalidate/recompute results. Index once per approved revision. Cache derived results only in memory, keyed by document revision plus active profile/revision; discard stale async results. Clear overlays when profile is unloaded. Preserve viewer tabs, zoom and edit state; no hidden repository write on validation, viewing, mode switch or context preparation. Show not checked/checking/complete/incomplete states and coverage. A new browser session needs explicit catalog open; do not promise auto-load or auto-save.
+
+**Lookup API.** Use typed `lookup(kind, qualifiedIdentity, profileId)` returning matched record plus provenance/coverage or missing/ambiguous/conflict/unsupported. Never search all profiles or unqualified labels to establish identity. Do not treat a withheld database discriminator as a wildcard: accept a unique compatible logical tuple only where scope evidence establishes identity; otherwise report unknown. Reuse existing indexes and canonical normalized fingerprints for explicit definition comparison, distinguishing identical retained content from full XML equality. Build external-reference inventory from supported XML structures; keep local graph/alias/variable scopes separate. No fuzzy automatic rebinding or global column matching.
+
+**Validation and fallback.** Resolve local definitions/ports first for actual document structure; independently check external references against the catalog. A new local definition may satisfy a local call but does not prove existing deployment. Compare local explicit metadata with catalog rather than overwrite it. Build a read-only schema overlay on the derived view model for missing upstream schemas, with exact source evidence, profile, revision, coverage and provenance; remove on invalidation. Never change DOM, original bytes, serialized output, native AST, edge identities or edit authorization. Inspect only supported structured expression references and verified local scopes; unknown AST/withheld text stays unverified. Type comparisons require evidenced compatible representation and constraints; unknown or complex inference is not an error. No general expression compiler. See METADATA_CATALOG_SPEC.md §11 for result/status and readiness semantics.
+
+**Diagnostic contract (conceptual).** `ValidationIssue { code, status, severity, referenceKind, qualifiedRef, documentId, documentRevision, objectId, nodeId?, fieldId?, clause?, catalogProfileId?, catalogRevision?, matchedRecordId?, coverage?, safeMessage, suggestedAction }`. Use actual repository types. Stable issue identity is scoped to reference occurrence, not global label. Aggregate distinct reference counts and occurrence counts separately. Navigate only to verified current object/field; reveal catalog definition using its own identity. No stale editor ranges or fabricated source locations. Show explicit missing prerequisite actions: inspect trusted match, import approved metadata, correct working XML using existing tools, or create/validate in BODS outside the app.
+
+**Context builder.** Reuse approved catalog records, not working XML or raw XML export. Search/select by scoped identity and include explicit dependency closure for supported relationships only; preview added dependencies, unresolved/withheld items, coverage, size and per-record provenance. Bound traversal and prevent cycles; no expansion across profiles. Output a separate versioned minimized JSON reference package (optionally copy a reviewed compact text summary), not a catalog backup or BODS import artifact. Use allowlisted schemas, safe names and approved retained expressions only. Redact/omit unsafe data before review and final serialization; block on uncertain policy. User explicitly confirms permitted transfer; no network or AI integration. Include instructions to use exact references and mark missing items as prerequisites, not invent syntax. A package cannot be opened as trusted catalog merely because it is JSON.
+
+**Registration.** Route approved BODS exports after native testing through existing import review, with explicit source/retention attestation and conflict choices. Working XML never auto-promotes. Provide recheck on commit, new snapshot revision and explicit Save Catalog As JSON. Actual BODS object creation, permissions and validation remain external.
+
+**Compatibility.** Actual saved artifact has `schemaVersion: 1`, `profileId`, `profileLabel`, `revision`, `updatedAt`, `records`, `conflicts`; each record has `content`, `fingerprint`, `sources`. Preserve actual runtime contract and validate existing JSON. Do not force conceptual types in earlier docs onto saved files. Rebuild derived indexes/validation on load; do not persist results, working XML, context selection/preview state or raw source paths in the repository. Explicitly exported, authorized context packages are separate files. If a schema change is genuinely required, add explicit validated migration preserving records, trust/coverage and original file. No database, new runtime, VS Code API, network, or unrelated UI refactor. Proposed modules adapt to repo: `catalog/lookup`, `referenceValidation`, `schemaOverlay`, `contextPackage`, shared HTML state and issue panel. Keep common parser compatible with the extension without adding extension features.
 
 ## 12. Test architecture and performance
 
@@ -309,6 +340,10 @@ No automatic path from working XML into trusted metadata. User approval is not p
 
 Use METADATA_CATALOG_SPEC.md acceptance tests for exact scoped identity, duplicates/conflicts, partial imports, sanitized JSON serialization, open/save/reopen across sessions and HTML locations, read-only graph reconstruction without XML, cancellation, stale review, bad JSON, removal and backup/restore. Use synthetic fixtures and authorized references only. Test actual standalone file:// HTML with networking disabled, including Blob download and re-open, and record large-export timings and managed-browser limitations. Run shared-core/linked-preview regression checks where available; do not introduce or package a new VSIX. No benchmark or test success is asserted here.
 
+### 12.2 Repository integration testing
+
+Execute RR-01–20 in METADATA_CATALOG_SPEC.md and retain MC regressions. Test both opening orders (XML then repository, repository then XML), multiple working files, profile/revision changes, stale/cancelled results, missing external versus new local definitions, coverage conflicts, exact alias scope, read-only overlays, existing export-policy failures, bounded context selection, sensitive-marker exclusion and explicit approved registration. Verify compatible saved schemaVersion 1 reload and offline file:// full workflow; no external AI call is needed for tests. Test from synthetic fixtures; run real approved references only in authorized environments. Record timings and actual browser results, not assumed success.
+
 ## 13. Milestones / release gates
 
 | Milestone | Deliver | Gate |
@@ -318,10 +353,11 @@ Use METADATA_CATALOG_SPEC.md acceptance tests for exact scoped identity, duplica
 | 0.1.2 | Query, datastore, table and node inspectors, search/copy | First usable delivery. FR-01–14, 29 Queries and 1,568 fields, plus managed-browser acceptance |
 | 0.1.3 | Limited editor, reset, Save As | FR-15–20; native isolated validation for each supported pattern; otherwise keep read-only |
 | 0.1.4 | Linked read-only VS Code preview | VSCODE_EXTENSION_SPEC.md; initial user trial reported, full acceptance unverified |
-| 0.2.0 | Trusted local catalog (HTML-first) | Current milestone; METADATA_CATALOG_SPEC.md |
+| 0.2.0 | Trusted local catalog (HTML-first) | Existing foundation; MC-01–16 regression |
+| 0.2.1 | Repository-driven development (HTML only) | Current; RR-01–20, active reference checks, context and approved updates |
 
-Later work: cross-file resolution and catalog validation (0.2.1), where-used and object dependencies (0.2.2), approved reference context export (0.2.3), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). Keep UI simple; no refactor for hypothetical future features.
+Later work: where-used and object dependencies (0.2.2), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). Keep UI simple; no refactor for hypothetical future features.
 
 ## 14. Known limitations and open decisions
 
-Native SAP import and managed-browser acceptance remain pending. Automated v0.2.0 results and remaining browser checks are recorded in METADATA_CATALOG_SPEC.md. Users can verify persistence by reopening the actual download. Complete Project membership, explicit joins, GROUP BY, parallel and conditional variants, expression typing, and downstream metadata synchronization still require approved XML evidence. Source table metadata can be missing. The canvas generates its own layout. PRD.md governs product scope and BODS_XML_SPEC.md governs observed XML evidence.
+Native SAP and managed-browser acceptance remain pending. The repository acceptance report in METADATA_CATALOG_SPEC.md records the automated workflow, compatibility, and performance results. Reopen the downloaded snapshot to verify persistence. Project membership identity, custom-function binding, explicit joins, GROUP BY, parallel and conditional variants, and downstream metadata synchronization still require approved XML evidence. Source table metadata can be missing. The canvas generates its own layout. PRD.md governs product scope and BODS_XML_SPEC.md governs observed XML evidence.

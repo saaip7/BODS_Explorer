@@ -1,7 +1,7 @@
 import { parseWorkspace } from '../bods/parse.ts';
 import { queryInputs } from '../bods/query.ts';
 import { children, expressionPolicy, isKnownSetting, isTableSetting, schemaColumns, tag } from '../bods/xml.ts';
-import type { Clause, ClauseName, Field, SafeText, Step } from '../bods/types.ts';
+import type { Clause, ClauseName, Field, SafeText, Step, Workspace } from '../bods/types.ts';
 import { expressionColumns, fingerprint, MAX_RECORDS, MAX_XML_BYTES, safeName, safeTag } from './safety.ts';
 import { identity } from './types.ts';
 import type { Candidate, CatalogNode, CatalogStep, Content, CoverageInfo, Reference, Source } from './types.ts';
@@ -16,17 +16,14 @@ export interface Extraction {
   references: number;
 }
 
-export async function extractCatalog(bytes: Uint8Array, source: Omit<Source, 'repositoryVersion' | 'productVersion'>): Promise<Extraction> {
-  if (bytes.byteLength > MAX_XML_BYTES) throw new Error('The XML exceeds the import size limit.');
-  const { document, model } = parseWorkspace(bytes);
+export function projectCatalog({ document, model }: Workspace) {
   if (model.definitions.length > MAX_RECORDS) throw new Error('The XML exceeds the definition limit.');
   const root = document.documentElement;
   const show = expressionPolicy(root);
   const safe = (s: string | null | undefined) => safeName(s) && show(s).state === 'visible';
   const name = (s: string | null | undefined) => safe(s) ? s! : null;
   const typeTag = (s: string) => safeTag(s) && show(s).state === 'visible' ? s : 'Unsupported';
-  const sources = [{ ...source, repositoryVersion: model.repositoryVersion, productVersion: model.productVersion }];
-  const contents: Content[] = [];
+  const contents: { id: string; content: Content }[] = [];
   const dbScopes = new Map<string, string | null>();
   const ambiguous = new Set<string>();
   let omitted = 0;
@@ -177,13 +174,21 @@ export async function extractCatalog(bytes: Uint8Array, source: Omit<Source, 're
       if (dbScopes.has(key) && dbScopes.get(key) !== rawDatabase) ambiguous.add(key);
       dbScopes.set(key, rawDatabase);
     }
-    contents.push(content);
+    contents.push({ id: definition.id, content });
   }
+  return { contents, ambiguous, omitted, unsupported, withheld, definitions: model.definitions.length, references };
+}
+
+export async function extractCatalog(bytes: Uint8Array, source: Omit<Source, 'repositoryVersion' | 'productVersion'>): Promise<Extraction> {
+  if (bytes.byteLength > MAX_XML_BYTES) throw new Error('The XML exceeds the import size limit.');
+  const workspace = parseWorkspace(bytes);
+  const { contents, ...summary } = projectCatalog(workspace);
+  const sources = [{ ...source, repositoryVersion: workspace.model.repositoryVersion, productVersion: workspace.model.productVersion }];
   const candidates: Candidate[] = [];
   for (let i = 0; i < contents.length; i += 64) {
-    candidates.push(...await Promise.all(contents.slice(i, i + 64).map(async content => ({
+    candidates.push(...await Promise.all(contents.slice(i, i + 64).map(async ({ content }) => ({
       content, sources, fingerprint: await fingerprint(content),
     }))));
   }
-  return { candidates, ambiguous, omitted, unsupported, withheld, definitions: model.definitions.length, references };
+  return { candidates, ...summary };
 }

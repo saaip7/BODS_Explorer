@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { ExplorerModel } from '../bods/types.ts';
+import type { ExplorerModel, Workspace } from '../bods/types.ts';
 import type { Change, FieldAddress, openMappingEditor } from '../bods/editor.ts';
 import { fieldKey } from '../bods/editor.ts';
 
@@ -7,6 +7,7 @@ export function useMappingSession(editor?: Awaited<ReturnType<typeof openMapping
   const [changes, setChanges] = useState<Change[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<ExplorerModel>();
+  const [validatedWorkspace, setValidatedWorkspace] = useState<Workspace>();
   const [saved, setSaved] = useState('[]');
   const draftCount = Object.keys(drafts).length;
   const active = Boolean(editor && (!editor.fileIssue || editor.previewOnly) && (editor.literals || changes.length || draftCount));
@@ -28,6 +29,7 @@ export function useMappingSession(editor?: Awaited<ReturnType<typeof openMapping
   }
   function reset() {
     setPreview(undefined);
+    setValidatedWorkspace(undefined);
     setChanges([]);
     setDrafts({});
     setSaved('[]');
@@ -39,17 +41,20 @@ export function useMappingSession(editor?: Awaited<ReturnType<typeof openMapping
     const next = candidate.changes.filter(c => c.original !== c.replacement);
     if (apply) {
       setPreview(next.length ? candidate.model : undefined);
+      setValidatedWorkspace(next.length && 'workspace' in candidate ? candidate.workspace : undefined);
       setChanges(next);
       draft(address);
     }
   }
   function resetField(address: FieldAddress) {
     const next = changes.filter(c => fieldKey(c) !== fieldKey(address));
-    setPreview(next.length ? editor!.apply(next).model : undefined);
+    const candidate = next.length ? editor!.apply(next) : undefined;
+    setPreview(candidate?.model);
+    setValidatedWorkspace(candidate && 'workspace' in candidate ? candidate.workspace : undefined);
     setChanges(next);
     draft(address);
   }
-  return { changes, preview, drafts, draftCount, dirty, editor, active, draft, validate, resetField, reset,
+  return { changes, preview, validatedWorkspace, drafts, draftCount, dirty, editor, active, draft, validate, resetField, reset,
     saved: () => setSaved(JSON.stringify(changes)) };
 }
 export const MappingSession = createContext<ReturnType<typeof useMappingSession> | null>(null);

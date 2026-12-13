@@ -210,6 +210,8 @@ Examples are synthetic values in observed shapes:
 
 Nested functions, lookup calls, comparison trees, casts, constants and variable references are viewable as text where safe. `VARIABLE_REFERENCE` is observed within expressions; it is not a top-level projection child in the primary fixture. No full AST grammar, function signatures, coercion rules, quote escaping or SQL equivalence is established. Preserve tree exactly for unsupported expressions. Do not reconstruct executable logic from pretty text alone. A string constant containing spaces is different from an empty string and from NULL. Preserve XML entities through DOM decoding and serialization; do not hand-concatenate XML attributes.
 
+The primary reference has `VARIABLE_REFERENCE/@name` and binary `LOGICAL_OP/@op` trees in WHERE. Observed operator values are `AND`, `OR`, `EQ`, `NE`, `GE`, `LE`, and `GT`. v0.2.1 checks supported qualified column operands under these trees and leaves predicate semantics, unqualified operands, and cross-call variable scope unverified. The observed `FUNCTION_CALL/@type` is `DI`. That marker alone does not distinguish a custom function binding from a built-in call.
+
 ## 6. Query tabs, conditions and ordering
 
 | Tab | Evidence | Display rule |

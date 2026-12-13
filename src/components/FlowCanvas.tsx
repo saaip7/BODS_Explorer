@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { layoutDiagram, nodeSize } from '../layout.ts';
 import type { Connector, Diagram, Point } from '../layout.ts';
+import { ReferenceIndicator } from '../repository/presentation.tsx';
 
 type Viewport = Point & { zoom: number };
 const initialViewport = { x: 0, y: 0, zoom: 1 };
@@ -208,6 +209,7 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
             onClick={() => select(item.id)} onDoubleClick={() => { if (item.openId) open(item.openId); }}
             onKeyDown={(event) => { if (event.key === 'Enter' && item.openId) { event.preventDefault(); open(item.openId); } }}>
             <span className="node-icon"><Icon size={20} /></span><span className="node-copy"><small>{item.type}</small><strong>{item.label}</strong></span>
+            <ReferenceIndicator id={item.id} />
           </button>;
         })}
       </div>

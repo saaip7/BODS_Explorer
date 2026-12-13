@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "profileId": "10000000-0000-4000-8000-000000000001",
+  "profileLabel": "Approved DEV sample",
+  "revision": 2,
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "records": [
+    {
+      "content": {
+        "kind": "datastore",
+        "name": "DS_DEMO",
+        "tag": "DIDatabaseDatastore",
+        "fields": [],
+        "properties": [],
+        "steps": [],
+        "nodes": [],
+        "edges": [],
+        "members": [],
+        "coverage": {
+          "structure": "partial",
+          "fields": "unknown",
+          "types": "unknown",
+          "keys": "unknown",
+          "nullability": "unknown",
+          "expressions": "unknown"
+        }
+      },
+      "fingerprint": "1a7cd4bc7d34b8eb533ec34f2ec33f720ab3086e2f2d2b78d914a8aa34c754b7",
+      "sources": [
+        {
+          "importId": "10000000-0000-4000-8000-000000000002",
+          "sourceLabel": "Synthetic approved fixture",
+          "importedAt": "2026-01-01T00:00:00.000Z",
+          "repositoryVersion": null,
+          "productVersion": null,
+          "attestation": "approved-export"
+        },
+        {
+          "importId": "10000000-0000-4000-8000-000000000003",
+          "sourceLabel": "Synthetic approved fixture",
+          "importedAt": "2026-01-01T00:00:00.000Z",
+          "repositoryVersion": null,
+          "productVersion": null,
+          "attestation": "approved-export"
+        }
+      ]
+    },
+    {
+      "content": {
+        "kind": "table",
+        "name": "ITEMS",
+        "tag": "DITable",
+        "table": {
+          "datastore": "DS_DEMO",
+          "owner": "LAB",
+          "databaseWithheld": false
+        },
+        "fields": [
+          {
+            "name": "ID",
+            "datatype": "INT",
+            "size": null,
+            "precision": null,
+            "scale": null,
+            "nullable": "false",
+            "key": null,
+            "parameter": null
+          }
+        ],
+        "properties": [],
+        "steps": [],
+        "nodes": [],
+        "edges": [],
+        "members": [],
+        "coverage": {
+          "structure": "partial",
+          "fields": "partial",
+          "types": "complete",
+          "keys": "unknown",
+          "nullability": "complete",
+          "expressions": "unknown"
+        }
+      },
+      "fingerprint": "629db3ef01b4c3e157297d9a94a0f8695b8ae05dba02237ab293f49e8ac43feb",
+      "sources": [
+        {
+          "importId": "10000000-0000-4000-8000-000000000002",
+          "sourceLabel": "Synthetic approved fixture",
+          "importedAt": "2026-01-01T00:00:00.000Z",
+          "repositoryVersion": null,
+          "productVersion": null,
+          "attestation": "approved-export"
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "key": "[\"table\",\"DS_DEMO\",\"LAB\",\"ITEMS\"]",
+      "ambiguous": false,
+      "alternatives": [
+        {
+          "fingerprint": "3edb6eed1cad96e6bf460c554782bee24ba1f8170a968b287a6c0447fd5c29de",
+          "sources": [
+            {
+              "importId": "10000000-0000-4000-8000-000000000003",
+              "sourceLabel": "Synthetic approved fixture",
+              "importedAt": "2026-01-01T00:00:00.000Z",
+              "repositoryVersion": null,
+              "productVersion": null,
+              "attestation": "approved-export"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

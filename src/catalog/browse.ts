@@ -3,7 +3,8 @@ import { catalogLabels, identity, qualified } from './types.ts';
 import type { CatalogKind, CatalogStep, Reference, Snapshot } from './types.ts';
 
 type Resolution = { status: 'available'; id: string }
-  | { status: 'missing' | 'unknown' | 'ambiguous' | 'conflict' };
+  | { status: 'missing' | 'unknown' }
+  | { status: 'ambiguous' | 'conflict'; id: string };
 export const resolutionLabels = {
   available: 'Available', missing: 'Missing in this profile', unknown: 'Unknown or withheld identity',
   ambiguous: 'Ambiguous identity', conflict: 'Conflict',
@@ -27,18 +28,23 @@ export interface Hit {
   kind: CatalogKind | 'query';
   search: string;
 }
-export function catalogView(snapshot: Snapshot, buildSearch = true) {
+export function catalogLookup(snapshot: Snapshot) {
   const entries = new Map(snapshot.records.map(record => [identity(record.content), record]));
   const conflicts = new Map(snapshot.conflicts.map(conflict => [conflict.key, conflict]));
   function resolve(ref: Reference | null): Resolution {
     if (!ref?.name || ref.kind === 'table' && (!ref.datastore || !ref.owner)) return { status: 'unknown' };
     const key = JSON.stringify(ref.kind === 'table' ? ['table', ref.datastore, ref.owner, ref.name] : [ref.kind, ref.name]);
     const conflict = conflicts.get(key);
-    if (conflict) return { status: conflict.ambiguous ? 'ambiguous' : 'conflict' };
+    if (conflict) return { status: conflict.ambiguous ? 'ambiguous' : 'conflict', id: key };
     if (ref.kind === 'table' && ref.databaseWithheld) return { status: 'unknown' };
     const entry = entries.get(key);
     return entry ? { status: 'available', id: key } : { status: 'missing' };
   }
+  return { entries, conflicts, resolve };
+}
+
+export function catalogView(snapshot: Snapshot, buildSearch = true) {
+  const { entries, conflicts, resolve } = catalogLookup(snapshot);
   const definitions = new Map<string, Definition>();
   const links = new Map<string, Link[]>();
   const hits: Hit[] = [];
@@ -88,6 +94,7 @@ export function catalogView(snapshot: Snapshot, buildSearch = true) {
       let metadata: MetadataReference | undefined;
       if (ref) {
         const result = link(node.label, ref);
+        if (ref.kind === 'table') link('Logical datastore', { kind: 'datastore', name: ref.datastore });
         metadata = { name: ref.name, status: result.status === 'available' ? 'resolved' : result.status === 'missing' ? 'missing' : 'ambiguous',
           targetId: result.status === 'available' ? result.id : undefined,
           owner: ref.kind === 'table' ? ref.owner : undefined, datastore: ref.kind === 'table' ? ref.datastore : undefined };

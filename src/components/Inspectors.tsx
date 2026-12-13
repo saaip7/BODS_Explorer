@@ -4,6 +4,7 @@ import { Copy, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { clauseNames, nodeLabels } from '../bods/types.ts';
 import type { ClauseName, Definition, Field, FlowNode, Property, SafeText, Step } from '../bods/types.ts';
+import { CatalogSchemaNote, ReferenceIndicator, useReference } from '../repository/presentation.tsx';
 
 export function fieldType(field: Field): string {
   const type = field.datatype ?? 'Unknown';
@@ -11,13 +12,14 @@ export function fieldType(field: Field): string {
   return quantity === null ? type : `${type}(${quantity})`;
 }
 
-export function Fields({ fields, selected, select }: { fields: readonly Field[]; selected?: number; select?: (field: number) => void }) {
+export function Fields({ fields, selected, select, statusId }: { fields: readonly Field[]; selected?: number; select?: (field: number) => void; statusId?: string }) {
   if (!fields.length) return <p className="muted">Column metadata is missing from this export.</p>;
   const variables = fields.some((field) => field.parameter);
   return <div className="table-scroll"><table className="field-table">
     <thead><tr><th scope="col">Column</th><th scope="col">Data type</th><th scope="col">{variables ? 'Scope' : 'Nullable'}</th><th scope="col">Key</th></tr></thead>
     <tbody>{fields.map((field, index) => <tr key={index} data-selected={index === selected || undefined}>
-      <th scope="row">{select ? <button className="field-select" aria-pressed={index === selected} onClick={() => select(index)}>{field.name}</button> : field.name}</th>
+      <th scope="row">{select ? <button className="field-select" aria-pressed={index === selected} onClick={() => select(index)}>{field.name}</button> : field.name}
+        {statusId && <ReferenceIndicator id={statusId} field={index} />}</th>
       <td>{fieldType(field)}</td><td>{(variables ? field.parameter : field.nullable) ?? '—'}</td><td>{field.key ?? '—'}</td>
     </tr>)}</tbody>
   </table></div>;
@@ -67,17 +69,19 @@ function exposedFields(node: FlowNode, definitions: ReadonlyMap<string, Definiti
   return [];
 }
 
-export function QueryInspector({ node, flow, definitions, initialField, open }: {
+export function QueryInspector({ node, flow, definitions, initialField, initialClause, open }: {
   node: FlowNode;
   flow: Definition;
   definitions: ReadonlyMap<string, Definition>;
   initialField?: number;
+  initialClause?: ClauseName;
   open: (id: string) => void;
 }) {
-  const [active, setActive] = useState<'Mapping' | ClauseName | 'Properties'>('Mapping');
+  const [active, setActive] = useState<'Mapping' | ClauseName | 'Properties'>(initialClause ?? 'Mapping');
   const [fieldIndex, setFieldIndex] = useState(initialField ?? 0);
   const [copyStatus, setCopyStatus] = useState('');
   const session = useMappings();
+  const checks = useReference()?.result;
   const address = { flow: flow.id, query: node.id, index: fieldIndex };
   const editing = session?.drafts[fieldKey(address)] !== undefined;
   const query = node.query!;
@@ -95,11 +99,13 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
           {!node.inputs.length && <p className="muted">No input references in this Query.</p>}
           {node.inputs.map((input) => {
             const source = input.sourceId ? byId.get(input.sourceId) : undefined;
+            const overlay = source && checks?.overlays.get(source.id);
             return <details className="input-schema" key={input.id} open>
               <summary>{input.label}</summary>
               {source
                 ? <><button className="inline-link" onClick={() => open(source.id)}>{source.label} <ExternalLink size={12} /></button>
-                  <Fields fields={exposedFields(source, definitions)} select={editing ? i => {
+                  <CatalogSchemaNote id={source.id} />
+                  <Fields fields={overlay?.fields ?? exposedFields(source, definitions)} select={editing && !overlay ? i => {
                     session?.draft(address, input.label + '.' + exposedFields(source, definitions)[i]!.name);
                   } : undefined} /></>
                 : <p className="muted">{input.status === 'ambiguous' ? 'Ambiguous upstream output.' : 'Upstream output is missing.'}</p>}
@@ -110,7 +116,7 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
       <section className="schema-pane" aria-label="Schema Out">
         <h3 className="pane-heading">Schema Out <span>{query.fields.length}</span></h3>
         <div className="schema-body">
-          <Fields fields={query.fields.map((f,i) => session?.changes.some(c => c.query === node.id && c.index === i) ? { ...f, name: f.name + ' · modified' } : f)} selected={fieldIndex} select={(index) => { setFieldIndex(index); setActive('Mapping'); setCopyStatus(''); }} />
+          <Fields fields={query.fields.map((f,i) => session?.changes.some(c => c.query === node.id && c.index === i) ? { ...f, name: f.name + ' · modified' } : f)} statusId={checks ? node.id : undefined} selected={fieldIndex} select={(index) => { setFieldIndex(index); setActive('Mapping'); setCopyStatus(''); }} />
         </div>
       </section>
     </div>
@@ -198,11 +204,13 @@ export function NodeInspector({ node, definitions, open }: {
   definitions: ReadonlyMap<string, Definition>;
   open: (id: string) => void;
 }) {
-  const fields = exposedFields(node, definitions);
+  const fields = useReference()?.result?.overlays.get(node.id)?.fields ?? exposedFields(node, definitions);
   const ref = node.metadata;
   const format = ref?.targetId && (node.kind === 'fileSource' || node.kind === 'fileTarget') ? definitions.get(ref.targetId) : undefined;
   return <>
     <p className="object-type">{nodeLabels[node.kind]}</p><h3 className="inspector-title">{node.label}</h3>
+    <ReferenceIndicator id={node.id} />
+    <CatalogSchemaNote id={node.id} />
     {node.kind === 'unknown' && <p className="callout">Unsupported transform <code>{node.tag}</code>.</p>}
     {ref && <>
       <Properties properties={[

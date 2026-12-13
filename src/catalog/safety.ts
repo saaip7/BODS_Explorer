@@ -25,15 +25,15 @@ export function expressionColumns(value: string, predicate = false): string[] | 
   const match = (predicate ? comparison : direct).exec(value);
   return match ? match.slice(1) : null;
 }
-export async function fingerprint(value: unknown): Promise<string> {
-  function canonical(item: unknown): string {
+export function canonical(item: unknown): string {
     if (Array.isArray(item)) return '[' + item.map(canonical).join(',') + ']';
     if (item && typeof item === 'object') {
       const entries = Object.entries(item).filter(([, v]) => v !== undefined).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
       return '{' + entries.map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
     }
     return JSON.stringify(item);
-  }
+}
+export async function fingerprint(value: unknown): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value)));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

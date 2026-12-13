@@ -19,6 +19,7 @@
 /exports/
 /catalog/
 BODS_Catalog_*.json
+BODS_Reference_Context_*.json
 
 !/tests/fixtures/mapping-lab.xml
 !/tests/fixtures/reference-only.xml

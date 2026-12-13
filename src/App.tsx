@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowRight, Database, FileCode2, FolderOpen, GitBranch, Library, Table2, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { parseWorkspace, XmlInputError } from './bods/parse.ts';
 import type { Workspace } from './bods/types.ts';
@@ -7,6 +7,13 @@ import { openMappingEditor } from './bods/editor.ts';
 import { MappingSession, ReviewChanges, useMappingSession } from './components/MappingEditor.tsx';
 import { Viewer } from './components/Viewer.tsx';
 import { Catalog } from './catalog/Catalog.tsx';
+import type { Snapshot } from './catalog/types.ts';
+import { checkWorkspace } from './repository/checks.ts';
+import type { CheckResult, Location } from './repository/checks.ts';
+import { ContextDialog } from './repository/ContextDialog.tsx';
+import { ReferenceIssues } from './repository/ReferenceIssues.tsx';
+import { ReferencePresentation } from './repository/presentation.tsx';
+import type { FocusRequest } from './repository/presentation.tsx';
 
 interface OpenFile {
   filename: string;
@@ -30,6 +37,46 @@ export function App() {
   const dirty = useRef(false);
   dirty.current = session.dirty;
   const [review, setReview] = useState(false);
+  const [repository, setRepository] = useState<Snapshot>();
+  const activeRepository = useRef<Snapshot | undefined>(undefined);
+  const [context, setContext] = useState<Snapshot>();
+  const [checksOpen, setChecksOpen] = useState(false);
+  const [checkNonce, setCheckNonce] = useState(0);
+  const [checks, setChecks] = useState<{ key: object; result?: CheckResult }>();
+  const [focus, setFocus] = useState<FocusRequest>();
+  const [catalogTarget, setCatalogTarget] = useState<{ id: string; sequence: number }>();
+  const sequence = useRef(0);
+  const working = session.validatedWorkspace ?? opened?.workspace;
+  const pendingChanges = !session.validatedWorkspace ? session.changes : undefined;
+  const checkKey = useMemo(() => ({ working, repository, pendingChanges, checkNonce }), [working, repository, pendingChanges, checkNonce]);
+  const result = checks?.key === checkKey ? checks.result : undefined;
+  const reviewCount = useMemo(() => result?.issues.filter(issue => issue.status !== 'matched').length ?? 0, [result]);
+  useEffect(() => {
+    if (!checkKey.working || !checkKey.repository) return;
+    const timer = setTimeout(() => {
+      try { setChecks({ key: checkKey, result: checkWorkspace(checkKey.working!, checkKey.repository!, checkKey.pendingChanges) }); }
+      catch { setChecks({ key: checkKey }); }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [checkKey]);
+
+  function setSnapshot(snapshot: Snapshot) {
+    if (activeRepository.current?.profileId !== snapshot.profileId) setCatalogTarget(undefined);
+    activeRepository.current = snapshot;
+    setRepository(snapshot);
+  }
+  function manageRepository() {
+    setMode('catalog');
+  }
+  function showRecord(id: string) {
+    setCatalogTarget({ id, sequence: ++sequence.current });
+    manageRepository();
+  }
+  function showWorking(location: Location) {
+    setFocus({ ...location, sequence: ++sequence.current });
+    setChecksOpen(false);
+    setMode('xml');
+  }
   const canDiscard = () => !dirty.current || window.confirm('Discard unsaved mapping changes and drafts?');
 
   async function openFile(event: ChangeEvent<HTMLInputElement>) {
@@ -47,6 +94,7 @@ export function App() {
       const editor = await openMappingEditor(workspace);
       if (request.current !== revision || !canDiscard()) return;
       session.reset();
+      setFocus(undefined);
       setReview(false);
       setOpened({ filename: visibleFilename(file.name), workspace, editor, revision });
     } catch (failure) {
@@ -64,6 +112,7 @@ export function App() {
     setReview(false);
     request.current++;
     setOpened(null);
+    setFocus(undefined);
     setError(null);
     setLoading(false);
   }
@@ -75,7 +124,7 @@ export function App() {
         <span className="brand-icon"><FileCode2 size={20} aria-hidden="true" /></span>
         <div className="brand-title">
           <h1>BODS Explorer</h1>
-          <div className="brand-meta"><span className="version">v0.2.0</span><span className="brand-credit">by ip</span></div>
+          <div className="brand-meta"><span className="version">v0.2.1</span><span className="brand-credit">by ip</span></div>
         </div>
       </div>
       <div className="toolbar" hidden={mode !== 'xml'}>
@@ -99,9 +148,24 @@ export function App() {
       <button className="tool-button" aria-pressed={mode === 'xml'} onClick={() => setMode('xml')}><GitBranch size={15} aria-hidden="true" />XML Explorer</button>
       <button className="tool-button" aria-pressed={mode === 'catalog'} onClick={() => setMode('catalog')}><Library size={15} aria-hidden="true" />Metadata Catalog</button>
     </nav>
+    <div className="repository-bar">
+      <strong>{repository ? `${repository.profileLabel} · r${repository.revision}` : 'No reference repository'}</strong>
+      {repository && <span>Snapshot {repository.updatedAt.slice(0, 10)}</span>}
+      <button className="tool-button" onClick={manageRepository}>Manage Repository</button>
+      <button className="tool-button" disabled={!repository?.records.length} onClick={() => setContext(repository)}>Prepare AI Context</button>
+      {mode === 'xml' && opened && <>
+        <button className="tool-button" aria-expanded={checksOpen} disabled={!repository} onClick={() => setChecksOpen(!checksOpen)}>Reference Checks</button>
+        <button className="tool-button" disabled={!repository} onClick={() => setCheckNonce(n => n + 1)}>Recheck</button>
+        <span role="status">{!repository ? 'Reference checks not run' : result
+          ? `${result.issues.length} check results · ${reviewCount} to review` : checks?.key === checkKey ? 'Checks unavailable for this document' : 'Checking references…'}</span>
+      </>}
+    </div>
+    {mode === 'xml' && opened && checksOpen && result && <ReferenceIssues result={result} open={showWorking} openRecord={showRecord} manage={manageRepository} />}
     <div className="product-workspace" hidden={mode !== 'xml'}>
     {error && <div role="alert" className="load-error"><AlertTriangle size={18} aria-hidden="true" /><div>{error}{opened && <span> The previous file is still open.</span>}</div></div>}
-    {opened ? <Viewer key={opened.revision} filename={opened.filename} model={session.preview ?? opened.workspace.model} /> : (
+    {opened ? <ReferencePresentation.Provider value={{ result, focus, openRecord: showRecord }}>
+      <Viewer key={opened.revision} filename={opened.filename} model={session.preview ?? opened.workspace.model} />
+    </ReferencePresentation.Provider> : (
       <main className="start-view" aria-busy={loading}>
         <div className="empty-state">
           <h2>Open a BODS XML export</h2>
@@ -120,6 +184,9 @@ export function App() {
     )}
     {review && opened && <ReviewChanges filename={opened.filename} close={() => setReview(false)} />}
     </div>
-    <div className="product-workspace" hidden={mode !== 'catalog'}><MappingSession.Provider value={null}><Catalog /></MappingSession.Provider></div>
+    <div className="product-workspace" hidden={mode !== 'catalog'}><MappingSession.Provider value={null}>
+      <Catalog state={repository} onSnapshot={setSnapshot} target={catalogTarget} />
+    </MappingSession.Provider></div>
+    {context && <ContextDialog snapshot={context} current={() => activeRepository.current} close={() => setContext(undefined)} />}
   </div></MappingSession.Provider>;
 }
