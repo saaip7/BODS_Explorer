@@ -3,11 +3,14 @@ import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { parseWorkspace, XmlInputError } from './bods/parse.ts';
 import type { Workspace } from './bods/types.ts';
+import { openMappingEditor } from './bods/editor.ts';
+import { MappingSession, ReviewChanges, useMappingSession } from './components/MappingEditor.tsx';
 import { Viewer } from './components/Viewer.tsx';
 
 interface OpenFile {
   filename: string;
   workspace: Workspace;
+  editor: Awaited<ReturnType<typeof openMappingEditor>>;
   revision: number;
 }
 
@@ -21,6 +24,11 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const request = useRef(0);
+  const session = useMappingSession(opened?.editor);
+  const dirty = useRef(false);
+  dirty.current = session.dirty;
+  const [review, setReview] = useState(false);
+  const canDiscard = () => !dirty.current || window.confirm('Discard unsaved mapping changes and drafts?');
 
   async function openFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -33,7 +41,12 @@ export function App() {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (request.current !== revision) return;
-      setOpened({ filename: visibleFilename(file.name), workspace: parseWorkspace(bytes), revision });
+      const workspace = parseWorkspace(bytes);
+      const editor = await openMappingEditor(workspace);
+      if (request.current !== revision || !canDiscard()) return;
+      session.reset();
+      setReview(false);
+      setOpened({ filename: visibleFilename(file.name), workspace, editor, revision });
     } catch (failure) {
       if (request.current === revision) {
         setError(failure instanceof XmlInputError ? failure.message : 'The selected file could not be opened. Choose a readable local XML file and try again.');
@@ -44,6 +57,9 @@ export function App() {
   }
 
   function closeFile() {
+    if (!canDiscard()) return;
+    session.reset();
+    setReview(false);
     request.current++;
     setOpened(null);
     setError(null);
@@ -51,21 +67,31 @@ export function App() {
   }
 
   const pickFile = () => inputRef.current?.click();
-  return <div className="app">
+  return <MappingSession.Provider value={session}><div className="app">
     <header className="topbar">
       <div className="brand">
         <span className="brand-icon"><FileCode2 size={20} aria-hidden="true" /></span>
-        <h1>BODS Explorer</h1><span className="version">v0.1.2</span>
+        <h1>BODS Explorer</h1><span className="version">v0.1.3</span>
       </div>
       <div className="toolbar">
         <input type="file" accept=".xml,application/xml,text/xml" aria-label="Select local XML" ref={inputRef} onChange={openFile} hidden />
         {loading && <span className="version" role="status">Opening XML…</span>}
+        {opened && <>
+          {session.active && <span className="version">{session.changes.length} modified fields · {session.draftCount} drafts</span>}
+          {session.active && <button className="button secondary" disabled={!session.changes.length && !session.draftCount} onClick={() => {
+            if (window.confirm('Reset all applied mappings and pending drafts?')) session.reset();
+          }}>Reset All Changes</button>}
+          {session.active && opened.editor.previewOnly && <button className="button secondary" disabled={session.draftCount > 0} onClick={() => setReview(true)}>Review Changes</button>}
+          <button className="button secondary" title={opened.editor.fileIssue ?? (session.draftCount
+            ? 'Apply or cancel pending drafts.' : session.active ? 'Review mappings before downloading.' : 'Choose Edit Mapping in a Query to begin.')}
+            disabled={!!opened.editor.fileIssue || !session.active || session.draftCount > 0} onClick={() => setReview(true)}>Save As XML</button>
+        </>}
         {opened && <button type="button" className="button secondary" onClick={closeFile}><X size={16} aria-hidden="true" /> Close file</button>}
         <button type="button" className="button primary" onClick={pickFile}><FolderOpen size={17} aria-hidden="true" /> Open XML</button>
       </div>
     </header>
     {error && <div role="alert" className="load-error"><AlertTriangle size={18} aria-hidden="true" /><div>{error}{opened && <span> The previous file is still open.</span>}</div></div>}
-    {opened ? <Viewer key={opened.revision} filename={opened.filename} model={opened.workspace.model} /> : (
+    {opened ? <Viewer key={opened.revision} filename={opened.filename} model={session.preview ?? opened.workspace.model} /> : (
       <main className="start-view" aria-busy={loading}>
         <div className="empty-state">
           <span className="empty-icon"><FileCode2 size={30} aria-hidden="true" /></span>
@@ -75,5 +101,6 @@ export function App() {
         </div>
       </main>
     )}
-  </div>;
+    {review && opened && <ReviewChanges filename={opened.filename} close={() => setReview(false)} />}
+  </div></MappingSession.Provider>;
 }

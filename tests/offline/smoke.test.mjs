@@ -129,6 +129,39 @@ test('standalone HTML opens a user-selected XML offline in Chromium', { timeout:
     assert.ok(fileChooserOpened, 'Open XML triggers the browser file chooser');
 
     await page('Emulation.setDeviceMetricsOverride', { width: 1440, height: 920, deviceScaleFactor: 1, mobile: false });
+    await setInput([fixture('mapping-lab')]);
+    await waitFor('document.querySelector("main h2")?.textContent === "DF_MAPPING_TRIAL"');
+    await clickNode('QR_FIRST');
+    await waitFor('document.querySelector(".mapping-editor button")?.disabled === false');
+    await clickButton('Edit Mapping');
+    await waitFor('!!document.querySelector("textarea")');
+    await clickButton('OTHER_ID');
+    await waitFor('document.querySelector("textarea").value === "S.OTHER_ID"');
+    await clickButton('Validate');
+    await waitFor('document.querySelector(".mapping-editor").innerText.includes("Static validation passed")');
+    await clickButton('Apply');
+    await waitFor('document.querySelector(".expression").textContent === "S.OTHER_ID"');
+    await clickButton('Save As XML');
+    await waitFor('!!document.querySelector("dialog[open]")');
+    assert.match(await evaluate('document.querySelector("dialog").innerText'), /QR_FIRST/);
+    await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: profile });
+    await clickButton('Download XML');
+    const downloaded = join(profile, 'mapping-lab_modified.xml');
+    for (let i = 0; i < 100 && !(await readdir(profile)).includes('mapping-lab_modified.xml'); i++) await delay(50);
+    await setInput([downloaded]);
+    await waitFor('document.querySelector(".file-link")?.textContent === "mapping-lab_modified.xml"');
+    await clickNode('QR_FIRST');
+    await waitFor('document.querySelector(".expression")?.textContent === "S.OTHER_ID"');
+    assert.equal(await evaluate('document.querySelector(".mapping-editor button").disabled'), false);
+    await clickButton('Edit Mapping');
+    await waitFor('!!document.querySelector("textarea")');
+    await evaluate('document.querySelector(\'[aria-label="Schema In"] .field-select\').click()');
+    await waitFor('document.querySelector("textarea").value === "S.ID"');
+    await clickButton('Apply');
+    await waitFor('document.querySelector(".expression").textContent === "S.ID"');
+    await clickButton('Reset Field');
+    await waitFor('document.querySelector(".expression").textContent === "S.OTHER_ID"');
+
     await setInput([fixture('viewer')]);
     await waitFor('document.querySelector("main h2")?.textContent === "JB_OFFLINE_DEMO"');
     await clickNode('DF_ORDERS');
@@ -189,7 +222,7 @@ test('standalone HTML opens a user-selected XML offline in Chromium', { timeout:
     assert.equal(await evaluate('globalThis.executed === undefined'), true);
     assert.equal(await evaluate('!document.body.innerText.includes("WITHHELD")'), true);
 
-    await evaluate('document.querySelector(".toolbar .secondary").click()');
+    await clickButton('Close file');
     await waitFor('document.querySelector("main h2")?.textContent === "Open a BODS XML export"');
     assert.equal(await evaluate('localStorage.length + sessionStorage.length'), 0);
     assert.deepEqual(await evaluate('indexedDB.databases()'), []);

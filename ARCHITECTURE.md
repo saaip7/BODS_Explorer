@@ -3,7 +3,7 @@
 | Item | Value |
 | --- | --- |
 | Revision | 0.3 |
-| Status | Read-only viewer implementation through v0.1.2. Managed-browser verification pending |
+| Status | v0.1.3 offline viewer with experimental direct mapping corrections. Native and managed-browser verification pending |
 | Product scope | `PRD.md` revision 0.3 |
 | XML evidence | `BODS_XML_SPEC.md` |
 | Developer instructions | `AGENTS.md` |
@@ -13,6 +13,16 @@
 Build a small, browser-only application that previews exported SAP Data Services XML. Optimize for accurate visual inspection, not for recreating the BODS runtime or implementing a general ETL language. The first usable release is read-only (P0). Limited mapping replacement and Save As belong to the separately gated P1 extension.
 
 Development uses Node.js on the personal laptop. The production artifact is one self-contained HTML file for an approved corporate browser. No Node.js, server, database, SAP connection, AI API, authentication, or external assets are required at runtime. Corporate approval and actual managed-browser testing are still required. The optional VS Code Desktop host is deferred until after the standalone MVP; it must reuse the core and must not change the initial runtime or release gates.
+
+### v0.1.3 implementation
+
+The experimental editor checks the entire document against the element, attribute and property rules in `src/bods/exportPolicy.ts`. It scans for sensitive content, checks for unresolved table mappings, and rejects unknown configuration. The same policy runs on each transaction and on the reparsed candidate. File and field diagnostics contain safe descriptions. Direct replacement is available through Edit Mapping on eligible files including reopened copies. Only the synthetic trial uses a SHA-256 check to enable additional literal forms.
+
+`src/bods/tableMappings.ts` verifies the Query-to-table relationship against resolved edges and the complete ordered schema. A direct correction can replace a verified rtrim_blanks wrapper. The transaction updates the bound table UI mapping, rechecks bindings on the reparsed copy and restores that metadata in the comparison copy. Missing Query nullability can be checked against the explicit constraint of a sole verified destination without adding an XML attribute.
+
+For restricted inputs with verified mappings and no database datastore definition, a preview updates only the in-memory display model. The preview has no XML writer. Save As independently rechecks the export policy before serialization.
+
+Drafts and applied changes are keyed by Data Flow ID, Query node ID and field ordinal. Apply and download rebuild the document from the original, derive the narrow expression tree using DOM methods, serialize, reparse and check all modified representations. The verifier restores only those expected leaf changes in a temporary copy and compares the complete DOM with the original using isEqualNode. Resetting every field returns to the original bytes. A browser download gets a new filename. The host holds no writable handle to the input file.
 
 ## 2. Decisions and technology stack
 
@@ -192,7 +202,7 @@ Show FROM names, original WHERE expressions, ordered sort expressions/directions
 
 Use React state or a reducer for workspace, selected object/node/field, selected Query tab, search and graph viewport. Object selection drives the displayed view. Job/Workflow: top-to-bottom; dataflow: left-to-right; optional orientation toggle. Render only the active graph and selected inspector. Node drag changes positions in view state, not XML. Disable connect/delete/reconnect interactions. Search local indexes and route matches to the correct object. Support keyboard focus and Enter; status bar shows file/version, warnings, read-only or dirty status. Do not implement persistent project tabs or multi-file workspaces in MVP.
 
-## 8. P1 limited mapping editing — architecture only until P0 passes
+## 8. P1 limited mapping editing and release criteria
 
 P1 is not a general expression compiler. Permit replacement of an existing Query output expression only when source field, projection, UI metadata and any required duplicate representation are verified, and the edit category has passed native BODS testing. Initially direct qualified column references, string/numeric constants and NULL are candidates; other expressions view-only. No field rename, type change, join/filter edit, loader edit or topology change.
 

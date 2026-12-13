@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, webcrypto } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
@@ -38,6 +38,9 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     virtualConsole,
     beforeParse(browser) {
       browser.TextDecoder = TextDecoder;
+      browser.TextEncoder = TextEncoder;
+      Object.defineProperty(browser.crypto, 'subtle', { value: { digest: (alg, data) => webcrypto.subtle.digest(alg, Buffer.from(data)) } });
+      browser.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
       browser.fetch = () => forbiddenLoad('fetch');
       browser.XMLHttpRequest = class { constructor() { forbiddenLoad('xhr'); } };
       browser.WebSocket = class { constructor() { forbiddenLoad('socket'); } };
@@ -117,6 +120,8 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     await waitFor(() => !document.querySelector('.canvas-full'));
     canvasNode('QR_ORDERS');
     await waitFor(() => within('main h2') === 'QR_ORDERS');
+    assert.match(within('.mapping-editor'), /File read-only.*datastore connection/);
+    assert.ok(document.querySelector('.mapping-editor button').disabled);
     assert.match(within('[aria-label="Schema In"]'), /SRC_ORDERS/);
     assert.match(within('[aria-label="Schema Out"]'), /VARCHAR\(40\)/);
     button('CUSTOMER_NAME', document.querySelector('[aria-label="Schema Out"]'));
@@ -167,6 +172,117 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     row('Catch');
     await waitFor(() => [...document.querySelectorAll('aside .tree-name')].filter((item) => item.textContent === 'DF_DEMO').length === 3);
 
+    setInput('trial.xml', await fixture('mapping-lab.xml'));
+    await waitFor(() => within('main h2') === 'DF_MAPPING_TRIAL');
+    canvasNode('QR_FIRST');
+    await waitFor(() => within('main h2') === 'QR_FIRST');
+    button('Edit Mapping');
+    await waitFor(() => document.querySelector('.mapping-editor textarea'));
+    button('OTHER_ID', document.querySelector('[aria-label="Schema In"]'));
+    await waitFor(() => document.querySelector('textarea').value === 'S.OTHER_ID');
+    button('Validate');
+    await waitFor(() => within('.mapping-editor').includes('Static validation passed'));
+    button('Back to parent object');
+    await waitFor(() => within('main h2') === 'DF_MAPPING_TRIAL');
+    canvasNode('QR_FIRST');
+    await waitFor(() => document.querySelector('textarea')?.value === 'S.OTHER_ID');
+    let confirmations = 0;
+    window.confirm = () => { confirmations++; return false; };
+    button('Close file');
+    assert.equal(confirmations, 1);
+    setInput('calls.xml', await fixture('calls.xml'));
+    await waitFor(() => confirmations === 2);
+    assert.equal(within('main h2'), 'QR_FIRST');
+    const unload = () => window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }));
+    assert.equal(unload(), false);
+    button('Apply');
+    await waitFor(() => within('.expression') === 'S.OTHER_ID');
+    button('Reset Field');
+    await waitFor(() => within('.expression') === 'S.ID');
+    assert.equal(unload(), true);
+    const apply = async () => {
+      button('Edit Mapping');
+      await waitFor(() => document.querySelector('textarea'));
+      button('OTHER_ID', document.querySelector('[aria-label="Schema In"]'));
+      await waitFor(() => document.querySelector('textarea').value === 'S.OTHER_ID');
+      button('Apply');
+      await waitFor(() => within('.expression') === 'S.OTHER_ID');
+    };
+    await apply();
+    button('Reset All Changes');
+    assert.equal(within('.expression'), 'S.OTHER_ID');
+    window.confirm = () => true;
+    button('Reset All Changes');
+    await waitFor(() => within('.expression') === 'S.ID');
+    await apply();
+    button('Save As XML');
+    await waitFor(() => document.querySelector('dialog[open]'));
+    assert.match(within('dialog'), /DF_MAPPING_TRIALQR_FIRSTIDS.IDS.OTHER_ID/);
+    let download;
+    let blob;
+    window.URL.createObjectURL = value => { blob = value; return 'blob:synthetic'; };
+    window.URL.revokeObjectURL = () => {};
+    window.HTMLAnchorElement.prototype.click = function () { download = this.download; };
+    button('Download XML');
+    await waitFor(() => !document.querySelector('dialog'));
+    assert.equal(download, 'trial_modified.xml');
+    assert.equal(unload(), true);
+    const contents = await new Promise(resolve => {
+      const reader = new window.FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result));
+      reader.readAsArrayBuffer(blob);
+    });
+    setInput(download, contents);
+    await waitFor(() => within('main h2') === 'DF_MAPPING_TRIAL');
+    canvasNode('QR_FIRST');
+    await waitFor(() => within('.expression') === 'S.OTHER_ID');
+    assert.equal(document.querySelector('.mapping-editor button').disabled, false);
+    assert.match(within('.mapping-editor'), /Replace with a direct column/);
+
+    setInput('catalog.xml', await fixture('reference-only.xml'));
+    await waitFor(() => within('main h2') === 'JB_CATALOG');
+    canvasNode('DF_CATALOG');
+    await waitFor(() => within('main h2') === 'DF_CATALOG');
+    canvasNode('QR_NAMES');
+    await waitFor(() => within('.expression') === 'ITEM.SHORT_NAME');
+    button('CLEAN_NAME');
+    await waitFor(() => within('.expression') === 'rtrim_blanks(ITEM.SHORT_NAME)');
+    button('Edit Mapping');
+    await waitFor(() => within('.mapping-editor').includes('removes rtrim_blanks'));
+    button('Cancel');
+    await waitFor(() => !document.querySelector('textarea'));
+    button('DISPLAY_NAME');
+    await waitFor(() => within('.expression') === 'ITEM.SHORT_NAME');
+    button('Edit Mapping');
+    await waitFor(() => !!document.querySelector('textarea'));
+    button('FULL_NAME');
+    await waitFor(() => document.querySelector('textarea').value === 'ITEM.FULL_NAME');
+    button('Validate');
+    await waitFor(() => within('.mapping-editor').includes('Static validation passed'));
+    button('Apply');
+    await waitFor(() => within('.expression') === 'ITEM.FULL_NAME');
+    button('Save As XML');
+    await waitFor(() => document.querySelector('dialog[open]'));
+    assert.match(within('dialog'), /DF_CATALOGQR_NAMESDISPLAY_NAMEITEM.SHORT_NAMEITEM.FULL_NAME/);
+    button('Download XML');
+    await waitFor(() => download === 'catalog_modified.xml');
+    const modified = await new Promise(resolve => {
+      const reader = new window.FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result));
+      reader.readAsArrayBuffer(blob);
+    });
+    setInput(download, modified);
+    await waitFor(() => within('main h2') === 'JB_CATALOG');
+    canvasNode('DF_CATALOG');
+    await waitFor(() => within('main h2') === 'DF_CATALOG');
+    canvasNode('QR_NAMES');
+    await waitFor(() => within('.expression') === 'ITEM.FULL_NAME');
+    assert.equal(document.querySelector('.mapping-editor button').disabled, false);
+    button('WHERE');
+    await waitFor(() => within('.expression') === "ITEM.SHORT_NAME <> '  '");
+    button('ORDER BY');
+    await waitFor(() => within('.expression') === 'ITEM.SHORT_NAME');
+
     const inertXml = Buffer.from(`
       <?xml-stylesheet type="text/xsl" href="https://example.invalid/WITHHELD"?>
       <DataIntegratorExport>
@@ -178,7 +294,7 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     assert.equal(window.executed, undefined);
     assert.equal(document.querySelector('aside script, main script, iframe'), null);
 
-    document.querySelector('.toolbar .secondary').click();
+    button('Close file');
     await waitFor(() => within('main h2') === 'Open a BODS XML export');
     assert.deepEqual(attempts, []);
     assert.deepEqual(errors, []);

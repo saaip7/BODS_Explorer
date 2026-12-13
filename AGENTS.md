@@ -14,14 +14,14 @@ When requirements conflict, do not silently expand the scope or invent XML synta
 
 ## Current milestone and scope
 
-Deliver the first usable read-only viewer at **v0.1.2**. Treat v0.1.0 and v0.1.1 as internal checkpoints within that delivery. Check the actual repository and completed tests before claiming progress.
+Maintain the v0.1.2 viewer as the foundation of **v0.1.3**. The user authorized experimental direct-column corrections and Save As on eligible reference-only XML before native acceptance. Keep literal replacements restricted to the reviewed synthetic trial. Treat v0.1.0 and v0.1.1 as internal checkpoints within that delivery. Check the actual repository and completed tests before claiming progress.
 
 | Version | Scope | Status at handoff |
 | --- | --- | --- |
 | 0.1.0 | Safe file open, parser, object inventory/tree, offline HTML build | Internal checkpoint |
 | 0.1.1 | Job/Workflow and Dataflow graph, navigation, nodes/edges | Internal checkpoint |
 | 0.1.2 | Query, datastore, table and node inspectors, search and copy | First usable release, gated by acceptance |
-| 0.1.3 | Supported existing field mapping replacement, reset and Save As | P1, gated by native tests |
+| 0.1.3 | Supported existing field mapping replacement, reset and Save As | Experimental direct mappings for reference-only XML. Native acceptance pending |
 | 0.1.4 | Optional offline VS Code Desktop viewer wrapper (`.vsix`) | Later, not MVP; requires separate approval and tests |
 
 Do not start P1 until P0 is reliable. Do not implement future features unless explicitly requested: multiple-file workspace, advanced expression editor, topology editing, lineage, comparison, impact analysis, visual builder, AI integration, database access, desktop packaging, VS Code extension implementation or live data execution. Keep scope small. Read-only P0 is independently useful.
@@ -54,7 +54,7 @@ Suggested ignore policy: exclude raw XML files by default; allow only reviewed s
 
 Use `CHARACTERISTICS_ALL.xml` and `staging_bener.xml` as authorized compatibility references, not files to copy into personal repository. Build synthetic fixture equivalents. Primary baseline: 1 Job, 0 Workflows, 3 Dataflows, 29 Queries, 56 nodes, 48 reference edges, 1,568 output fields, 12 table definitions, 4 file formats. Stage counts: Transform 20 nodes/20 edges, Cleanse 12/8, Preload 24/20. Secondary: 1 Job, 1 Workflow, 7 Dataflows, 7 Queries, 21 nodes/14 edges, 142 Query fields. Check reviewed edge identities as well as counts. Never hardcode those counts or graph into parser.
 
-Add unit tests for each supported tag/path, missing/duplicate references, source after target, unknown nodes, count mismatches, XML encoding/escaping, security and malformed input. Run typecheck, unit tests and build; test direct file opening and offline behavior. Do not claim tests passed unless executed. P0 gate is PRD FR-01–14 plus actual managed-browser acceptance. P1 gate is FR-15–20 plus authorized native BODS testing. If native testing is unavailable, retain read-only mode and report blocker. No-op export, when permitted, must preserve bytes exactly. Modified XML lexical normalization may occur; semantic preservation mandatory.
+Add unit tests for each supported tag/path, missing/duplicate references, source after target, unknown nodes, count mismatches, XML encoding/escaping, security and malformed input. Run typecheck, unit tests and build; test direct file opening and offline behavior. Do not claim tests passed unless executed. P0 gate is PRD FR-01–14 plus actual managed-browser acceptance. P1 gate is FR-15–20 plus authorized native BODS testing. Pending native testing, keep corrections explicitly experimental and report the blocker. Enforce the file and field gates on every export. No-op export, when permitted, must preserve bytes exactly. Modified XML lexical normalization may occur; semantic preservation mandatory.
 
 ## How to work
 

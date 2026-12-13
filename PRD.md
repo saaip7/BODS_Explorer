@@ -9,7 +9,7 @@
 | Initial target | SAP BusinessObjects Data Services 14.4 XML exports |
 | Delivery | Offline standalone HTML first; optional VS Code Desktop extension after MVP |
 | Primary user | SAP BODS / ETL developer |
-| Implementation status | Read-only viewer through v0.1.2. Managed-browser and authorized reference acceptance pending |
+| Implementation status | v0.1.3 includes experimental direct mapping corrections and Save As on eligible reference-only XML. Managed-browser, authorized reference and native SAP acceptance pending |
 
 ## 1. Product vision
 
@@ -228,6 +228,8 @@ Use the user's BODS Query Editor reference as the interaction model:
 
 ## 8. Limited Query mapping editing (P1)
 
+The user authorized an experimental path for isolated Designer testing. Opening an eligible file starts in view mode. Selecting Edit Mapping on a supported field opts into direct-column replacement. Explain file and field restrictions in the Mapping tab. Reopened files undergo the same checks. The reviewed synthetic input retains its additional literal trial. FR-20 still gates release acceptance.
+
 ### 8.1 Initial operation set
 
 | Operation | Initial behavior |
@@ -236,10 +238,12 @@ Use the user's BODS Query Editor reference as the interaction model:
 | Replace with string constant | Supported after syntax/escaping and native import tests |
 | Replace with numeric constant | Supported after datatype/precision and native import tests |
 | Replace with NULL | Supported after expression representation and target constraints are checked |
-| Remove a simple wrapper function | Optional if replacing it with a supported expression and all representations are verified |
+| Remove a simple wrapper function | Experimental direct replacement of a verified single-column rtrim_blanks call |
 | Add arbitrary functions, nested conditionals or lookups | View only initially |
 | Edit input schema, output name/type/order, FROM/WHERE or other clauses | Not supported |
 | Edit nodes, datastores, scripts, loader settings | Not supported |
+
+For generated XML with omitted Query nullability, require known input constraints and a unique, fully matched destination with explicit nullability and no other consumer. Synchronize verified table mappings atomically. A restricted file with verified bindings and no database datastore definition can preview eligible corrections in the display model. NFR-06 still blocks XML generation.
 
 The current feature is mapping replacement, not a free-form BODS language editor. A supported replacement can only modify a field whose existing serialization and downstream metadata references are understood. Unknown cases are read-only.
 
@@ -504,7 +508,7 @@ No business mapping changes or schema corrections are requested by this PRD. Thi
 
 ## 17. Immediate implementation handoff
 
-Complete the read-only viewer through milestone 0.1.2 in the existing project. Reuse the safe import and single-file build. Verify actual graph connections and Query mappings, plus datastore and table navigation, with synthetic fixtures and approved references. Verify the HTML offline in a managed browser before claiming release acceptance. Mapping editing remains a later and separately gated task.
+Complete the read-only viewer through milestone 0.1.2 in the existing project. Reuse the safe import and single-file build. Verify actual graph connections and Query mappings, plus datastore and table navigation, with synthetic fixtures and approved references. Verify the HTML offline in a managed browser before claiming release acceptance. Experimental direct-column replacement exercises FR-15–19 on eligible reference-only files. Release acceptance requires FR-20 native evidence.
 
 Do not scaffold or install VS Code extension tooling during the initial milestones. Reuse the existing XML engine and UI when the later extension milestone is approved.
 

@@ -5,6 +5,7 @@ import type { Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts
 import { makeDiagram } from '../layout.ts';
 import { FlowCanvas } from './FlowCanvas.tsx';
 import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from './Inspectors.tsx';
+import { useMappings } from './MappingEditor.tsx';
 import { ObjectExplorer } from './ObjectExplorer.tsx';
 import type { Selection } from './ObjectExplorer.tsx';
 
@@ -73,6 +74,7 @@ function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field
 }
 
 export function Viewer({ filename, model }: { filename: string; model: ExplorerModel }) {
+  const session = useMappings();
   const index = useMemo(() => items(model), [model]);
   const first = model.definitions.find(({ kind }) => kind === 'job') ?? model.definitions.find(({ kind }) => kind === 'workflow')
     ?? model.definitions.find(({ kind }) => kind === 'dataflow') ?? model.definitions.find(({ kind }) => kind === 'datastore') ?? model.definitions[0];
@@ -168,7 +170,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         <nav className="tabs" aria-label="Open objects">
           <button className="tab-file" aria-current={active === 'file' ? 'page' : undefined} onClick={() => activate('file')} title="XML export"><FileCode2 size={16} /><span className="visually-hidden">XML export</span></button>
           {tabs.map(({ id }) => <div className="object-tab" key={id} data-active={id === active}>
-            <button aria-current={id === active ? 'page' : undefined} onClick={() => activate(id)}>{describe(id).label}</button>
+            <button aria-current={id === active ? 'page' : undefined} onClick={() => activate(id)}>{describe(id).label}{session?.changes.some(c => c.query === id) && ' · modified'}</button>
             <button className="tab-close" aria-label={`Close tab ${describe(id).label}`} onClick={() => dismiss(id)}><X size={14} /></button>
           </div>)}
         </nav>
@@ -225,7 +227,8 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         </aside>
       </>}
     </div>
-    <footer className="status-bar"><span>Local XML · Read-only</span><span>{descriptor.label}</span>
+    <footer className="status-bar"><span title={session?.editor?.fileIssue}>Local XML · {session?.editor?.previewOnly ? 'Mapping preview only' : session?.active ? 'Experimental mapping editor'
+      : session?.editor?.fileIssue ? 'Read-only' : 'View mode'}</span><span>{descriptor.label}</span>
       <button onClick={() => setRightOpen(true)}>{warnings.length ? `${warnings.length} viewer warnings` : 'No viewer warnings'}</button>
     </footer>
   </>;

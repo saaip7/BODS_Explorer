@@ -1,0 +1,40 @@
+<DataIntegratorExport repositoryVersion="14.4.0.0000" productVersion="14.4.0.565">
+  <!-- Synthetic mapping trial. Preserve comments, spacing &amp; order. -->
+  <DIDataflow name="DF_MAPPING_TRIAL">
+    <DITransforms>
+      <DIFileSource formatName="F_TRIAL"><DIOutputView name="S"/></DIFileSource>
+      <DIQuery>
+        <DISchema name="QR_FIRST">
+          <DIElement name="ID" datatype="INT" nullable="true"><DIAttributes><DIAttribute name="ui_mapping_text" value="0"/></DIAttributes></DIElement>
+          <DIElement name="LABEL" datatype="VARCHAR" size="16" nullable="true"><DIAttributes><DIAttribute name="ui_mapping_text" value="S.LABEL"/></DIAttributes></DIElement>
+        </DISchema>
+        <DISelect>
+          <DIProjection>
+            <DIExpression isString="true" expr="0"><CONSTANT value="0" datatype="INT"/></DIExpression>
+            <DIExpression isString="true" expr="S.LABEL"><COLUMN_REFERENCE qualifier1="S" column="LABEL"/></DIExpression>
+          </DIProjection>
+          <DIFrom><DITableSpec name="S"/></DIFrom>
+        </DISelect>
+      </DIQuery>
+      <DIQuery>
+        <DISchema name="QR_SECOND">
+          <DIElement name="ID" datatype="INT" nullable="true"><DIAttributes><DIAttribute name="ui_mapping_text" value="S.ID"/></DIAttributes></DIElement>
+          <DIElement name="LABEL" datatype="VARCHAR" size="16" nullable="true"><DIAttributes><DIAttribute name="ui_mapping_text" value="S.LABEL"/></DIAttributes></DIElement>
+        </DISchema>
+        <DISelect>
+          <DIProjection>
+            <DIExpression isString="true" expr="S.ID"><COLUMN_REFERENCE qualifier1="S" column="ID"/></DIExpression>
+            <DIExpression isString="true" expr="S.LABEL"><COLUMN_REFERENCE qualifier1="S" column="LABEL"/></DIExpression>
+          </DIProjection>
+          <DIFrom><DITableSpec name="S"/></DIFrom>
+        </DISelect>
+      </DIQuery>
+    </DITransforms>
+  </DIDataflow>
+  <DIFlatFileDatastore name="F_TRIAL"><DISchema>
+    <DIElement name="ID" datatype="INT" nullable="true"/>
+    <DIElement name="OTHER_ID" datatype="INT" nullable="true"/>
+    <DIElement name="LABEL" datatype="VARCHAR" size="16" nullable="true"/>
+    <DIElement name="ALT_LABEL" datatype="VARCHAR" size="16" nullable="true"/>
+  </DISchema></DIFlatFileDatastore>
+</DataIntegratorExport>

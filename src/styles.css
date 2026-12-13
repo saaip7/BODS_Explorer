@@ -186,3 +186,11 @@ ul { padding-left: 20px; }
   .query-workspace { min-height: 550px; }
   .start-view { min-height: 70vh; }
 }
+
+.mapping-editor { margin: 12px 0; padding: 10px 0; border-top: 1px solid var(--line); }
+.mapping-editor label, .mapping-editor small { display: block; margin: 6px 0; }
+.mapping-editor textarea { display: block; width: 100%; min-height: 4em; margin: 6px 0; font: 13px var(--mono); }
+.mapping-editor .tool-button { margin-right: 5px; }
+button:disabled { opacity: .56; cursor: default; }
+.review { max-width: min(850px, 94vw); max-height: 80vh; overflow: auto; border: 1px solid var(--line); padding: 20px; border-radius: 6px; }
+.review::backdrop { background: rgb(24 36 50 / 45%); }

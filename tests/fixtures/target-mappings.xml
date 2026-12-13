@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataIntegratorExport repositoryVersion="14.4.0.0000" productVersion="14.4.0.565">
+  <DIJob name="JB_CATALOG">
+    <DISteps><DICallStep name="DF_CATALOG" calledObjectType="Dataflow"/></DISteps>
+  </DIJob>
+  <DIDataflow name="DF_CATALOG" description="  A &amp; &quot;B&quot;  ">
+    <DITransforms>
+      <DIDatabaseTableSource datastoreName="DS_EXAMPLE" ownerName="LAB" tableName="ITEMS">
+        <DIOutputView name="ITEM"/>
+      </DIDatabaseTableSource>
+      <DIQuery>
+        <DISchema name="QR_NAMES">
+          <DIElement name="DISPLAY_NAME" datatype="VARCHAR" size="40">
+            <DIAttributes><DIAttribute name="ui_mapping_text" value="ITEM.SHORT_NAME"/></DIAttributes>
+          </DIElement>
+          <DIElement name="CLEAN_NAME" datatype="VARCHAR" size="40">
+            <DIAttributes><DIAttribute name="ui_mapping_text" value="rtrim_blanks(ITEM.SHORT_NAME)"/></DIAttributes>
+          </DIElement>
+        </DISchema>
+        <DISelect>
+          <DIProjection>
+            <DIExpression expr="ITEM.SHORT_NAME" isString="true"><COLUMN_REFERENCE qualifier1="ITEM" column="SHORT_NAME"/></DIExpression>
+            <DIExpression expr="rtrim_blanks(ITEM.SHORT_NAME)" isString="true">
+              <FUNCTION_CALL name="rtrim_blanks" type="DI"><COLUMN_REFERENCE qualifier1="ITEM" column="SHORT_NAME"/></FUNCTION_CALL>
+            </DIExpression>
+          </DIProjection>
+          <DIFrom><DITableSpec name="ITEM"/></DIFrom>
+          <!-- Preserve filter and sort expressions exactly. -->
+          <DIWhere><DIExpression expr="ITEM.SHORT_NAME &lt;&gt; '  '"/></DIWhere>
+          <DIOrderBys><DIOrderBy direction="ASC"><DIExpression expr="ITEM.SHORT_NAME"><COLUMN_REFERENCE qualifier1="ITEM" column="SHORT_NAME"/></DIExpression></DIOrderBy></DIOrderBys>
+        </DISelect>
+      </DIQuery>
+      <DIDatabaseTableTarget datastoreName="DS_EXAMPLE" ownerName="LAB" tableName="LISTING">
+        <DIInputView name="QR_NAMES"/>
+      </DIDatabaseTableTarget>
+    </DITransforms>
+  </DIDataflow>
+  <DITable name="ITEMS" owner="LAB" datastore="DS_EXAMPLE">
+    <DIColumn name="SHORT_NAME" datatype="VARCHAR" size="20" nullable="true"/>
+    <DIColumn name="FULL_NAME" datatype="VARCHAR" size="40" nullable="true"/>
+  </DITable>
+  <DITable name="LISTING" owner="LAB" datastore="DS_EXAMPLE">
+    <DIColumn name="DISPLAY_NAME" datatype="VARCHAR" size="40" nullable="true">
+      <DIProperties><DIAttribute name="ui_mapping_text" value="ITEM.SHORT_NAME"/></DIProperties>
+    </DIColumn>
+    <DIColumn name="CLEAN_NAME" datatype="VARCHAR" size="40" nullable="true">
+      <DIProperties><DIAttribute name="ui_mapping_text" value="rtrim_blanks(ITEM.SHORT_NAME)"/></DIProperties>
+    </DIColumn>
+  </DITable>
+</DataIntegratorExport>

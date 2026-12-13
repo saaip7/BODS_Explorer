@@ -2,7 +2,7 @@ import { queryInputs, readQuery } from './query.ts';
 import type { ShowExpression } from './query.ts';
 import { nodeLabels } from './types.ts';
 import type { Definition, DefinitionKind, FlowEdge, FlowNode, InputPort, MetadataReference, NodeKind, Port } from './types.ts';
-import { attributes, children, displayName, displayTag, readFields, readProperties, schemaColumns, singleChildName, tag, uiName } from './xml.ts';
+import { attributes, children, displayName, displayTag, isTableSetting, readFields, readProperties, schemaColumns, singleChildName, tag, uiName } from './xml.ts';
 import type { Report } from './xml.ts';
 
 interface Entry {
@@ -54,10 +54,7 @@ export function definitionMetadata(entry: Entry, index: MetadataIndex, report: R
     const properties = attributes(element, 'DIProperties').flatMap((attr) => {
       const name = attr.getAttribute('name');
       const value = attr.getAttribute('value') ?? '';
-      const allowed = name === 'Table_Type' ? /^(?:TABLE|VIEW|SYNONYM)$/i
-        : name === 'Estimated_Row_Count' ? /^\d+$/
-          : name === 'Loader_Is_Template_Table' ? /^(?:yes|no|true|false)$/i : null;
-      return name && allowed?.test(value) ? [{ name, value }] : [];
+      return name && isTableSetting(name, value) ? [{ name, value }] : [];
     });
     for (const [ordinal, tableIndex] of children(element, 'DITableIndex').entries()) {
       const names = children(tableIndex, 'DIIndexColumn').map((column) => displayName(column.getAttribute('name')) ?? 'Protected column');

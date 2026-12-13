@@ -1,0 +1,2 @@
+tests/fixtures/mapping-lab.xml -text
+tests/fixtures/trial-*_modified.xml -text

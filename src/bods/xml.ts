@@ -74,12 +74,26 @@ const settings = new Map<string, RegExp>([
     .map((name): [string, RegExp] => [name, /^(?:[\t\r\n ,;|"']{0,4}|\\[trn](?:\\[trn])?)$/]),
 ]);
 
+export function isKnownSetting(name: string, value: string) {
+  return settings.get(name)?.test(value) ?? false;
+}
+
+const tableSettings = new Map([
+  ['Table_Type', /^(?:TABLE|VIEW|SYNONYM)$/i],
+  ['Estimated_Row_Count', /^\d+$/],
+  ['Loader_Is_Template_Table', /^(?:yes|no|true|false)$/i],
+]);
+
+export function isTableSetting(name: string, value: string) {
+  return tableSettings.get(name)?.test(value) ?? false;
+}
+
 export function readProperties(element: Element): Property[] {
   const properties = attributes(element);
   const verified = properties.flatMap((attr) => {
     const name = attr.getAttribute('name') ?? '';
-    const pattern = settings.get(name);
-    const value = pattern ? matching(attr.getAttribute('value'), pattern) : null;
+    const raw = attr.getAttribute('value');
+    const value = raw !== null && isKnownSetting(name, raw) ? raw : null;
     return value === null ? [] : [{ name, value }];
   });
   for (const attr of properties) {

@@ -172,6 +172,8 @@ Query fields have `name`, `datatype`, optional `size`, `precision`, `scale` and 
 
 Proposed field pairing: match by ordinal only for supported simple projection/schema shape with matching counts. Verify `ui_mapping_text` against `DIExpression/@expr` after XML decoding, retaining literal whitespace. On count mismatch show independent schema and projection lists; do not invent correspondence. On mismatched text or missing tree, surface warning and show both safe representations; disable edits. Copy the full permitted expression, not truncated display text. Do not evaluate expressions.
 
+The experimental v0.1.3 editor checks existing direct-reference trees against both decoded mapping strings. The reference-only synthetic example exercises database table lookup by logical datastore, owner and name, preservation of WHERE and ORDER BY, and re-editing the downloaded XML. Eligible inputs require explicit nullability and compatible INT or sized VARCHAR types. A missing or blank Query nullable attribute requires a verified sole destination with explicit constraints as described in section 7. Static round trips cover qualified references, INT zero, zero-length VARCHAR and NULL. These checks provide no native BODS acceptance evidence. The primary export contains 339 single-column rtrim_blanks calls with matching DI function trees and exact expression text. Experimental removal requires one bare COLUMN_REFERENCE child, the verified name and type attributes, matching UI and projection text, and compatible VARCHAR fields. General functions, nested calls and other datatypes remain read-only.
+
 ### 5.2 Expression tree patterns
 
 Observed projection root child counts for primary file:
@@ -247,6 +249,10 @@ Observed Query attributes include `distinct_run_as_separate_process`, `group_by_
 
 Database source and target attributes observed: `datastoreName`, `ownerName`, `tableName` (target also `typeID`, `bulkLoader`; source `typeId`). A top-level `DITable` has `name`, `owner`, `datastore`, `database`, `description`. Fields are direct `DIColumn` children with datatype, size, precision/scale, nullable and `DIProperties` where available. Physical identities must include schema and datastore and database when available. If node omits database, consider the matching datastore/owner/name candidates, resolve only a single compatible definition and report ambiguity if multiple; never select an arbitrary database. Display only authorized safe labels. Primary staging source table definitions are omitted; `DIOutputView` elements have names but no child column schemas in all ten source nodes. Do not fabricate missing metadata from Query references.
 
+In the primary reference, all 1,568 Query output elements omit the nullable attribute. All 644 columns in the 12 table definitions have explicit nullability. Each database target has a unique table definition and a directly connected Query. Across these 12 pairs the field counts, names and order agree, and all 644 table mapping strings match both the corresponding Query UI mapping and projection after XML decoding. Table nullability describes the physical column. Query output nullability remains unknown. The file includes logical datastore references and connection-related properties with zero database datastore definitions.
+
+The editor binds a table through its uniquely resolved target and single direct Query writer. It checks all column names, ordinals, counts and mapping strings before linking any field. Each edited field must also have matching datatype and dimensions. With omitted or blank Query nullability, the bound physical column can constrain a replacement only when this target is the sole consumer. The input must have known nullability. The original Query schema is preserved. Ambiguous writers, missing constraints and conflicting copies prevent the correction. Protected configuration blocks XML generation even when these checks succeed.
+
 Table mapping metadata can duplicate or represent a different expression from Query projections. A mapping edit must not globally update matching text in table definitions. Prove exact affected relationships and test native import; otherwise keep that mapping read-only.
 
 Reader attributes observed include `array_fetch_size`, `cache`, `enable_partitioning`, `package_size`, `reader_template_table`, and others. Allowlist harmless settings; do not show connection_port or overflow file locations by default.
@@ -282,7 +288,7 @@ SAP documents `DIFileSource/@formatName` and its direct `DIOutputView/@name`. Th
 
 ## 9. P1 editing and preservation contract
 
-Do not implement until P0 is stable. Initially candidate replacement categories: direct qualified column reference, string/numeric constant, NULL; optionally removal of a simple wrapper by replacing it with a supported expression. These are proposed categories, not proven native-compatible edits. Nested arbitrary functions, lookups and predicates are view-only. Field types/order, names, dataflow connections, target tables, datastores and all other properties are out of scope.
+Candidate replacement categories for native validation include direct qualified column reference, string/numeric constant, NULL; optionally removal of a simple wrapper by replacing it with a supported expression. These are proposed categories, not proven native-compatible edits. Nested arbitrary functions, lookups and predicates are view-only. Field types/order, names, dataflow connections, target tables, datastores and all other properties are out of scope.
 
 A safe edit requires all of the following:
 

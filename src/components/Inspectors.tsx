@@ -1,3 +1,5 @@
+import { fieldKey } from '../bods/editor.ts';
+import { MappingEditor, useMappings } from './MappingEditor.tsx';
 import { Copy, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { clauseNames, nodeLabels } from '../bods/types.ts';
@@ -75,6 +77,9 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
   const [active, setActive] = useState<'Mapping' | ClauseName | 'Properties'>('Mapping');
   const [fieldIndex, setFieldIndex] = useState(initialField ?? 0);
   const [copyStatus, setCopyStatus] = useState('');
+  const session = useMappings();
+  const address = { flow: flow.id, query: node.id, index: fieldIndex };
+  const editing = session?.drafts[fieldKey(address)] !== undefined;
   const query = node.query!;
   const field = query.fields[fieldIndex];
   const mapping = query.mappings[fieldIndex];
@@ -94,7 +99,9 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
               <summary>{input.label}</summary>
               {source
                 ? <><button className="inline-link" onClick={() => open(source.id)}>{source.label} <ExternalLink size={12} /></button>
-                  <Fields fields={exposedFields(source, definitions)} /></>
+                  <Fields fields={exposedFields(source, definitions)} select={editing ? i => {
+                    session?.draft(address, input.label + '.' + exposedFields(source, definitions)[i]!.name);
+                  } : undefined} /></>
                 : <p className="muted">{input.status === 'ambiguous' ? 'Ambiguous upstream output.' : 'Upstream output is missing.'}</p>}
             </details>;
           })}
@@ -103,7 +110,7 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
       <section className="schema-pane" aria-label="Schema Out">
         <h3 className="pane-heading">Schema Out <span>{query.fields.length}</span></h3>
         <div className="schema-body">
-          <Fields fields={query.fields} selected={fieldIndex} select={(index) => { setFieldIndex(index); setActive('Mapping'); setCopyStatus(''); }} />
+          <Fields fields={query.fields.map((f,i) => session?.changes.some(c => c.query === node.id && c.index === i) ? { ...f, name: f.name + ' · modified' } : f)} selected={fieldIndex} select={(index) => { setFieldIndex(index); setActive('Mapping'); setCopyStatus(''); }} />
         </div>
       </section>
     </div>
@@ -121,6 +128,7 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
               catch { setCopyStatus('Clipboard unavailable. Select and copy the expression text.'); }
             }}><Copy size={14} /> Copy expression</button>}
           </div>
+          <MappingEditor key={fieldKey(address)} address={address} original={expression?.state === 'visible' ? expression.text : undefined} />
           {copyStatus && <p className="muted" role="status">{copyStatus}</p>}
           {!query.paired && <p className="callout">Schema and projection are shown independently. See SELECT for the original projection order.</p>}
           {mapping.inconsistent && <p className="callout">UI mapping and projection text disagree or contain duplicate UI entries.</p>}

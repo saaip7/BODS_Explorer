@@ -13,3 +13,11 @@
 *.key
 *.pfx
 /exports/
+
+!/tests/fixtures/mapping-lab.xml
+!/tests/fixtures/reference-only.xml
+!/tests/fixtures/trial-column_modified.xml
+!/tests/fixtures/trial-zero_modified.xml
+!/tests/fixtures/trial-empty_modified.xml
+!/tests/fixtures/trial-null_modified.xml
+!/tests/fixtures/target-mappings.xml
