@@ -1,4 +1,4 @@
-import { AlertTriangle, FileCode2, FolderOpen, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Database, FileCode2, FolderOpen, GitBranch, Library, Table2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { parseWorkspace, XmlInputError } from './bods/parse.ts';
@@ -69,11 +69,14 @@ export function App() {
   }
 
   const pickFile = () => inputRef.current?.click();
-  return <MappingSession.Provider value={session}><div className="app">
+  return <MappingSession.Provider value={session}><div className="app standalone">
     <header className="topbar">
       <div className="brand">
         <span className="brand-icon"><FileCode2 size={20} aria-hidden="true" /></span>
-        <h1>BODS Explorer</h1><span className="version">v0.2.0</span>
+        <div className="brand-title">
+          <h1>BODS Explorer</h1>
+          <div className="brand-meta"><span className="version">v0.2.0</span><span className="brand-credit">by ip</span></div>
+        </div>
       </div>
       <div className="toolbar" hidden={mode !== 'xml'}>
         <input type="file" accept=".xml,application/xml,text/xml" aria-label="Select local XML" ref={inputRef} onChange={openFile} hidden />
@@ -93,19 +96,26 @@ export function App() {
       </div>
     </header>
     <nav className="workspace-tools product-modes" aria-label="Workspace mode">
-      <button className="tool-button" aria-pressed={mode === 'xml'} onClick={() => setMode('xml')}>XML Explorer</button>
-      <button className="tool-button" aria-pressed={mode === 'catalog'} onClick={() => setMode('catalog')}>Metadata Catalog</button>
+      <button className="tool-button" aria-pressed={mode === 'xml'} onClick={() => setMode('xml')}><GitBranch size={15} aria-hidden="true" />XML Explorer</button>
+      <button className="tool-button" aria-pressed={mode === 'catalog'} onClick={() => setMode('catalog')}><Library size={15} aria-hidden="true" />Metadata Catalog</button>
     </nav>
     <div className="product-workspace" hidden={mode !== 'xml'}>
     {error && <div role="alert" className="load-error"><AlertTriangle size={18} aria-hidden="true" /><div>{error}{opened && <span> The previous file is still open.</span>}</div></div>}
     {opened ? <Viewer key={opened.revision} filename={opened.filename} model={session.preview ?? opened.workspace.model} /> : (
       <main className="start-view" aria-busy={loading}>
         <div className="empty-state">
-          <span className="empty-icon"><FileCode2 size={30} aria-hidden="true" /></span>
           <h2>Open a BODS XML export</h2>
-          <p>Inspect dataflow connections, Query mappings and table schemas from a local SAP Data Services export.</p>
-          <button type="button" className="button primary" onClick={pickFile}><FolderOpen size={17} aria-hidden="true" /> Choose XML file</button>
+          <p>Trace data from source to target, inspect Query mappings, and look up table schemas. Everything runs locally in your browser.</p>
+          <button type="button" className="button primary" onClick={pickFile}>Choose XML file <ArrowRight size={17} aria-hidden="true" /></button>
         </div>
+        <figure className="welcome-diagram">
+          <figcaption>Example Data Flow</figcaption>
+          <ol>
+            <li><Database size={25} aria-hidden="true" /><strong>Source</strong></li>
+            <li><GitBranch size={25} aria-hidden="true" /><strong>Query</strong></li>
+            <li><Table2 size={25} aria-hidden="true" /><strong>Target</strong></li>
+          </ol>
+        </figure>
       </main>
     )}
     {review && opened && <ReviewChanges filename={opened.filename} close={() => setReview(false)} />}

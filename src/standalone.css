@@ -1,0 +1,181 @@
+.standalone {
+  --surface: #fffefa;
+  --chrome: #f0f1e9;
+  --line: #d4d9cc;
+  --muted: #4d5d54;
+  --ink: #172a23;
+  --accent: #166452;
+  --accent-soft: #e0eee3;
+  --frame: #162925;
+  --lime: #d6f178;
+  --mono: "Cascadia Mono", "Consolas", monospace;
+  color: var(--ink);
+  background: var(--surface);
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+}
+
+.standalone :focus-visible { outline-color: #188269; }
+.standalone .topbar {
+  min-height: 65px;
+  padding: 10px 22px;
+  border-color: #395149;
+  background: var(--frame);
+  color: #f7faf0;
+}
+.standalone .brand { gap: 12px; flex: none; }
+.standalone .brand-icon {
+  width: 39px;
+  height: 39px;
+  border-radius: 2px 11px 2px 2px;
+  background: var(--lime);
+  color: var(--frame);
+}
+.standalone .brand h1 { font-size: 20px; line-height: 1.1; letter-spacing: -.045em; }
+.brand-meta { display: flex; align-items: baseline; gap: 9px; margin-top: 3px; }
+.standalone .version { color: #c0d0c2; }
+.brand-credit { border-left: 1px solid #648077; padding-left: 9px; color: var(--lime); font: 11px var(--mono); }
+.standalone .toolbar { justify-content: flex-end; flex-wrap: wrap; }
+.standalone .button { border-radius: 4px; }
+.standalone .primary { background: var(--accent); color: #fff; }
+.standalone .primary:hover { background: #114c40; }
+.standalone .secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.standalone .secondary:hover { background: var(--accent-soft); }
+.standalone .topbar .primary { background: var(--lime); color: var(--frame); }
+.standalone .topbar .primary:hover { background: #ecfaa8; }
+.standalone .topbar .secondary { background: #254039; color: #f6faf0; border-color: #586f61; }
+.standalone .topbar .secondary:hover { background: #36574a; }
+.standalone .topbar button:focus-visible { outline-color: #fff; }
+
+.standalone .product-modes { gap: 16px; padding: 0 22px; background: var(--chrome); }
+.standalone .product-modes .tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  border-radius: 0;
+  padding: 12px 4px 10px;
+  border-bottom: 2px solid transparent;
+}
+.standalone .product-modes .tool-button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.standalone .search-box { border-radius: 3px; }
+.standalone .explorer-panel { background: #f9faf4; }
+.standalone .pane-heading { padding-block: 11px; letter-spacing: .035em; }
+.standalone .tree-row[aria-current="true"] {
+  color: var(--accent);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.standalone .object-header { background: var(--surface); padding: 12px 15px; }
+.standalone .object-heading h2 { font-size: 22px; }
+.standalone .inline-link, .standalone .file-link { color: var(--accent); }
+.standalone .field-table th { font-weight: 650; }
+.standalone .expression {
+  background: #eff4eb;
+  border-color: var(--line);
+  border-left-color: var(--accent);
+  color: #224e41;
+}
+.standalone .status-bar { background: var(--chrome); }
+.standalone .canvas { background: #ecf0e7; }
+.standalone .canvas-tools, .standalone .canvas-note { background: var(--surface); }
+.standalone .canvas-surface {
+  background-image: radial-gradient(#a4b6aa 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.standalone .canvas-edges > path:not(.edge-catch) { stroke: #556f62; }
+.standalone .canvas-edges marker path { fill: #556f62; }
+.standalone .canvas-node {
+  border-radius: 4px;
+  border-color: #a5b4aa;
+  border-left-color: var(--tone);
+  box-shadow: 0 2px 5px #142b251c;
+  background: var(--surface);
+}
+.standalone .canvas-node:hover, .standalone .canvas-node[aria-pressed="true"] {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 2px var(--tone);
+}
+
+.standalone .start-view {
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: clamp(24px, 5vw, 90px);
+  padding: clamp(24px, 6vw, 100px);
+  align-content: center;
+  background: #f4f5ed;
+}
+.standalone .empty-state { justify-self: end; text-align: left; max-width: 480px; width: 100%; padding: 0; }
+.standalone .empty-state h2 {
+  max-width: 12ch;
+  font: 700 clamp(32px, 4.8vw, 72px)/.99 "Trebuchet MS", sans-serif;
+  letter-spacing: -.065em;
+}
+.standalone .empty-state p { margin: 20px 0; max-width: 37ch; font-size: 15px; }
+.standalone .empty-state .button { gap: 16px; padding: 10px 13px; }
+.welcome-diagram {
+  --diagram-grid: #d6f17825;
+  width: 100%;
+  max-width: 660px;
+  justify-self: start;
+  margin: 0;
+  min-height: 255px;
+  padding: clamp(16px, 3vw, 42px);
+  background: radial-gradient(var(--diagram-grid) 1px, transparent 1px) 0 0 / 16px 16px, var(--frame);
+  border: 1px solid #527266;
+  border-radius: 4px 24px 4px 4px;
+  box-shadow: 0 12px 30px #142b251c;
+  color: var(--lime);
+}
+.welcome-diagram figcaption { font: 12px var(--mono); border-bottom: 1px solid #658479; padding-bottom: 12px; }
+.welcome-diagram ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(9px, 3vw, 42px);
+  list-style: none;
+  margin: 32px 0 15px;
+  padding: 0;
+}
+.welcome-diagram li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 13px 4px;
+  border: 1px solid #73968a;
+  border-radius: 3px;
+  background: #243d34;
+  font: 11px var(--mono);
+}
+.welcome-diagram li:nth-child(2) { border-color: var(--lime); background: #344b38; }
+.welcome-diagram li:not(:last-child)::after {
+  content: "";
+  width: clamp(9px, 3vw, 42px);
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  border-top: 1px solid var(--lime);
+}
+
+.standalone .catalog-toolbar { padding: 9px 12px; background: var(--surface); }
+.standalone .catalog-status { min-height: 36px; padding-inline: 13px; }
+.standalone .catalog-status strong { color: var(--accent); }
+.standalone .catalog-list { background: #f9faf4; }
+.standalone .catalog-results .tree-row { min-height: 43px; }
+.standalone .catalog-object .detail-content { padding-inline: 16px; }
+.standalone .catalog-shell .start-view { grid-template-columns: minmax(0, 1fr); }
+.standalone .catalog-shell .empty-state { justify-self: center; }
+.standalone .review { background: var(--surface); color: var(--ink); }
+.standalone .review::backdrop { background: #142b2577; }
+
+@media (max-width: 850px) {
+  .standalone .topbar { flex-wrap: wrap; padding-inline: 13px; }
+  .standalone .toolbar { justify-content: flex-start; }
+  .standalone .product-modes { padding-inline: 13px; }
+  .standalone .start-view { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .standalone .empty-state, .welcome-diagram { justify-self: center; max-width: 480px; }
+  .welcome-diagram { min-height: 0; }
+}
