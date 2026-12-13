@@ -2,17 +2,19 @@
 
 | Item | Value |
 | --- | --- |
-| Revision | 0.3 |
-| Status | v0.1.3 offline viewer with experimental direct mapping corrections. Native and managed-browser verification pending |
-| Product scope | `PRD.md` revision 0.3 |
+| Revision | 0.4 |
+| Status | v0.1.3 experimental editor; v0.1.4 initial user trial satisfactory; v0.2.0 catalog proposed for implementation. Full acceptance pending |
+| Product scope | `PRD.md` revision 0.4 |
 | XML evidence | `BODS_XML_SPEC.md` |
 | Developer instructions | `AGENTS.md` |
+| Host contract | `VSCODE_EXTENSION_SPEC.md` |
+| Catalog contract | `METADATA_CATALOG_SPEC.md` |
 
 ## 1. Architecture objective
 
-Build a small, browser-only application that previews exported SAP Data Services XML. Optimize for accurate visual inspection, not for recreating the BODS runtime or implementing a general ETL language. The first usable release is read-only (P0). Limited mapping replacement and Save As belong to the separately gated P1 extension.
+Build a small, offline application that previews exported SAP Data Services XML. Optimize for accurate visual inspection, not for recreating the BODS runtime or implementing a general ETL language. The first usable release is read-only (P0). Limited mapping replacement and Save As belong to the separately gated P1 extension.
 
-Development uses Node.js on the personal laptop. The production artifact is one self-contained HTML file for an approved corporate browser. No Node.js, server, database, SAP connection, AI API, authentication, or external assets are required at runtime. Corporate approval and actual managed-browser testing are still required. The separate VS Code Desktop preview reuses the core and has its own acceptance checks.
+Development uses Node.js on the personal laptop. The production artifact is one self-contained HTML file for an approved corporate browser. No Node.js, server, database, SAP connection, AI API, authentication, or external assets are required at runtime. Corporate approval and actual managed-browser testing are still required. The v0.1.4 VS Code Desktop host has been tried by the user with satisfactory initial feedback. Preserve the shared core, standalone artifact and release gates. v0.2.0 adds local metadata persistence in the VS Code host only; there is still no database server or separate end-user runtime.
 
 ### v0.1.3 implementation
 
@@ -37,11 +39,12 @@ Drafts and applied changes are keyed by Data Flow ID, Query node ID and field or
 | XML | DOMParser, XMLSerializer (P1) | Native browser APIs; preserve original bytes |
 | State | React hooks/reducer | No external state library initially |
 | Test | Vitest, DOM test environment, browser smoke tests | Test pure parser independently of React |
-| Packaging | `vite-plugin-singlefile` or verified equivalent | Single offline HTML deliverable |
+| Packaging | `vite-plugin-singlefile` or verified equivalent; private VSIX | Independent offline deliverables |
+| Catalog persistence (v0.2.0) | Versioned JSON snapshot, host filesystem APIs, in-memory Map indexes | No database or webview filesystem access |
 
 Pin compatible dependency versions at setup and commit the lockfile. Do not add Tailwind, shadcn, ELK, Zustand, CodeMirror, Electron/Tauri, database, worker or backend by default. Add dependencies only to solve a demonstrated problem. Package versions are intentionally not specified here; confirm compatible versions during setup.
 
-React Flow and Dagre are the requested stack. The current workspace cannot reach the npm registry and has neither package in its local caches. The canvas and layout consume a library-independent graph, allowing the requested libraries to be introduced once the packages are available. Tests use Node's test runner and jsdom from the existing lockfile.
+React Flow and Dagre were the initially requested stack. The v0.1.3 implementation notes report that the development workspace could not reach the npm registry and had neither package in its local caches. The canvas and layout consume a library-independent graph, allowing the requested libraries to be introduced once the packages are available. Tests use Node's test runner and jsdom from the existing lockfile.
 
 ## 3. System boundaries
 
@@ -62,7 +65,7 @@ flowchart TD
     X --> B[Authorized native BODS validation outside app]
 ```
 
-All processing through Save As stays in the browser. Native BODS validation is manual and external. No input XML is shipped with the application. No expressions, scripts, SQL, file paths or connection parameters are executed or automatically followed.
+All standalone processing through Save As stays in the browser. VS Code uses its own extension host and Webview; catalog storage is a host-only operation. Native BODS validation is manual and external. No input XML is shipped with the application. No expressions, scripts, SQL, file paths or connection parameters are executed or automatically followed.
 
 ## 4. Repository layout
 
@@ -106,7 +109,7 @@ bods-explorer/
   dist/                 # generated, not source controlled by default
 ```
 
-This is a suggested initial structure, not a requirement to create empty files for later milestones. Start with parse, types, a simple explorer and tests. Split modules only when useful. Keep XML logic independent of React and React Flow. Avoid global singletons and unnecessary abstraction layers. Keep file picking, byte reading and download/save operations at the browser host boundary; pass bytes and callbacks to the shared app. Do not directly couple reusable canvas/inspector components or parser modules to browser file pickers, downloads or VS Code APIs. Use simple functions/props; no second host, extension scaffold, monorepo or generalized plugin interface during MVP.
+This is a suggested initial structure, not a requirement to create empty files for later milestones. Start with parse, types, a simple explorer and tests. Split modules only when useful. Keep XML logic independent of React and React Flow. Avoid global singletons and unnecessary abstraction layers. Keep file picking, byte reading and download/save operations at the browser host boundary; pass bytes and callbacks to the shared app. Do not directly couple reusable canvas/inspector components or parser modules to browser file pickers, downloads or VS Code APIs. Use simple functions/props. The existing extension is now the second host; do not create a third host, monorepo or generalized plugin interface for the catalog. Inspect the actual source tree and extend it rather than re-scaffolding.
 
 ## 5. Domain model and identity
 
@@ -175,7 +178,7 @@ Workspace retains the original `File`/bytes, parsed DOM, versions, indexes, diag
 5. Index only direct root children as definitions. Retain unsupported nodes in DOM. Never use a global descendant query to count definitions or direct graph nodes.
 6. Derive safe display data, build resolver indexes, expose diagnostics. On parse failure retain previous valid workspace or reset to a clearly empty state; never partially replace it.
 
-Use DOM APIs to retrieve direct children and decoded attribute values. Do not interpolate untrusted strings into CSS selectors, HTML or JavaScript. Never inject XML into live document DOM. A reasonable configurable file-size guard may be introduced if profiling warrants it; do not silently truncate. Clear workspace on close/reload. No autosave, analytics or localStorage.
+Use DOM APIs to retrieve direct children and decoded attribute values. Do not interpolate untrusted strings into CSS selectors, HTML or JavaScript. Never inject XML into live document DOM. A reasonable configurable file-size guard may be introduced if profiling warrants it; do not silently truncate. Clear working XML on close/reload. No autosave, analytics or localStorage. Explicit metadata catalog persistence is separate and follows §11.2; never persist the raw document or working edits.
 
 ## 7. Resolution and rendering (P0)
 
@@ -200,11 +203,11 @@ Show FROM names, original WHERE expressions, ordered sort expressions/directions
 
 ### 7.4 UI state
 
-Use React state or a reducer for workspace, selected object/node/field, selected Query tab, search and graph viewport. Object selection drives the displayed view. Job/Workflow: top-to-bottom; dataflow: left-to-right; optional orientation toggle. Render only the active graph and selected inspector. Node drag changes positions in view state, not XML. Disable connect/delete/reconnect interactions. Search local indexes and route matches to the correct object. Support keyboard focus and Enter; status bar shows file/version, warnings, read-only or dirty status. Do not implement persistent project tabs or multi-file workspaces in MVP.
+Use React state or a reducer for workspace, selected object/node/field, selected Query tab, search and graph viewport. Object selection drives the displayed view. Job/Workflow: top-to-bottom; dataflow: left-to-right; optional orientation toggle. Render only the active graph and selected inspector. Node drag changes positions in view state, not XML. Disable connect/delete/reconnect interactions. Search local indexes and route matches to the correct object. Support keyboard focus and Enter; status bar shows file/version, warnings, read-only or dirty status. Do not implement persistent working XML tabs or a full multi-document editor in v0.2.0. Catalog records are separate from current-document UI state.
 
 ## 8. P1 limited mapping editing and release criteria
 
-P1 is not a general expression compiler. Permit replacement of an existing Query output expression only when source field, projection, UI metadata and any required duplicate representation are verified, and the edit category has passed native BODS testing. Initially direct qualified column references, string/numeric constants and NULL are candidates; other expressions view-only. No field rename, type change, join/filter edit, loader edit or topology change.
+P1 is not a general expression compiler. Permit replacement of an existing Query output expression only when source field, projection, UI metadata and any required duplicate representation are verified, and the edit category has passed native BODS testing for normal supported use. The documented v0.1.3 experimental exception remains restricted by the existing export policy; do not broaden it. Initially direct qualified column references, string/numeric constants and NULL are candidates; other expressions view-only. No field rename, type change, join/filter edit, loader edit or topology change.
 
 Proposed transaction:
 
@@ -249,18 +252,49 @@ export default defineConfig({
 });
 ```
 
-Use npm scripts for `dev`, `build`, `test` (non-watch for CI) and typechecking. Integrate the existing four Markdown files into the scaffold, not overwrite them. Run `npm run build`, verify dist contains one HTML file with embedded JS/CSS/icons and no external assets, and open directly under `file://` in Edge/Chrome with network disabled. Inspect network activity (no attempted remote requests), file input, navigation, copy fallback and P1 download when enabled. Test actual corporate browser with IT approval, do not assume local scripts, downloads or clipboard are allowed. Dev server on localhost is not required at runtime. Build from clean source using `npm ci` and lockfile; distribute only reviewed artifact via approved channel.
+Use npm scripts for `dev`, `build`, `test` (non-watch for CI) and typechecking. The initial scaffold instructions above are historical. For v0.2.0, use the existing repository, lockfile and packaging scripts; do not recreate the scaffold or install proposed libraries solely to match it. Run `npm run build`, verify dist contains one HTML file with embedded JS/CSS/icons and no external assets, and open directly under `file://` in Edge/Chrome with network disabled. Inspect network activity (no attempted remote requests), file input, navigation, copy fallback and P1 download when enabled. Test actual corporate browser with IT approval, do not assume local scripts, downloads or clipboard are allowed. Dev server on localhost is not required at runtime. Build from clean source using `npm ci` and lockfile; distribute only reviewed artifact via approved channel.
 
-### 11.1 VS Code Desktop v0.1.4
+### 11.1 VS Code Desktop host — v0.1.4 baseline
 
-`extension/extension.ts` hosts one WebviewPanel per trusted local document URI. The command opens it beside the native editor with preserveFocus. No file picker, remote workspace, visual editing, persistence, external resource roots or telemetry are enabled. A nonce protects the bundled script and stylesheet. XML arrives through validated messages, outside the HTML template.
+The linked preview contract is defined in VSCODE_EXTENSION_SPEC.md. User reports an initial trial of the extension is satisfactory; the current source repository, VSIX internals and test logs were not supplied for this documentation revision. Verify implementation against that contract rather than treating the old proposed host design as current code.
 
-`src/source/positions.ts` tokenizes exact UTF-16 editor text, tracking opening tags, end-exclusive ranges and structural paths by parent and element ordinal. The host resolves numeric element IDs against its current index and uses positionAt, revealRange and decorations. This preserves the native selection. The Webview aligns the same tokenization with the shared DOMParser result by element ordinal and tag. The source index maps scoped model IDs, steps, columns, paired mappings and clauses. Query projection and UI metadata have separate reveal actions. Unpaired projections lack field links. Existing GROUP BY diagnostics can reveal recorded metadata without inferring grouping semantics.
+- Reuse the existing read-only Webview, document-scoped message bridge, versioned source-location index, Follow Cursor and reveal actions. Manual editing remains in the native editor. No visual XML writes or export in extension mode.
+- Use local bundled assets, restrictive CSP, restricted local resource roots, validated messages and document/version identity; do not follow XML paths or execute its content. Do not move browser DOMParser into the Node host unless an evidenced compatible parser is deliberately selected.
+- Preserve standalone HTML and native validation gates. Build the private offline VSIX using the existing packaging setup and tested engines.vscode; no Marketplace publication or separate end-user runtime.
+- The catalog is not the document source index. Catalog objects can outlive their source document and must never claim an editor location without matching current document identity/version and verified range.
 
-`src/source/messages.ts` validates origin, opaque document token, version, message type and bounds. A document change invalidates ranges immediately, clears decorations and schedules a new snapshot after 300 ms. The Webview retains a stale graph with disabled jumps during invalid XML and restores only unambiguous selections. Hidden previews refresh when visible. Panel disposal releases timers, decorations and listeners. `extension/preview.tsx` shares the React viewer and diagram implementation. The extension build excludes browser mapping controls.
+### 11.2 Local Metadata Catalog — v0.2.0 architecture
 
-The extension host is a bundled CommonJS entry using the VS Code runtime. The preview is bundled locally by Vite. Build and installation steps are in README.md. The v0.1.4 VSIX passed isolated CLI installation and simulated bridge tests. Electron sandbox access to the installation directory prevented live Development Host validation.
+See METADATA_CATALOG_SPEC.md for the full data contract and acceptance criteria. Keep current-document parsing and source synchronization independent from persisted metadata.
 
+```mermaid
+flowchart TD
+  A[Explicit approved import] --> B[Existing safe XML parser / metadata extractor]
+  B --> C[Allowlisted catalog candidates]
+  C --> D[Host schema validation and conflict review]
+  D -->|Explicit confirmation| E[Workspace/profile JSON snapshot]
+  E --> F[In-memory catalog indexes]
+  F --> G[Catalog browse and search]
+  F --> H[Exact scoped dependency lookup]
+  E -->|Explicit user action| I[Metadata-only backup]
+  J[Working XML preview] --> K[Existing viewer and source index]
+```
+
+No automatic path from working XML into trusted storage. The diagram represents approved import intent, not authorization to copy raw exports to personal devices.
+
+**Shared core:** use typed allowlisted records, identity helpers, canonical fingerprints, import diff and lookup functions independent of VS Code/React; reuse verified parser semantics. Reuse the existing Webview parser for ingestion if appropriate, then validate its structured results again in the host before persistence. Alternatively use an already-supported safe host parser if present; do not duplicate XML semantics. Never hand untrusted Webview messages unrestricted filesystem access. Host associates an import review with an explicit user-selected source and expiring transaction token.
+
+**Host:** use `ExtensionContext.storageUri` for workspace-specific state, one explicitly selected profile per environment/repository. Without a workspace, require opening an approved local folder/workspace; no silent global fallback. Store safe opaque profile IDs; no sensitive raw database or repository identifiers. Use a single versioned snapshot per profile (chosen for simple transactional consistency), not independently updated per-kind files. In-memory per-kind Maps and dependency indexes provide fast search and qualified lookup. Do not use the workspace source tree or Git to persist catalogs by default. Host owns import dialogs, write serialization, transactional commit/recovery, removal and explicit backups. Check workspace trust and local authorization.
+
+**Identity:** profile + kind + exact logical identity, with datastore/owner/table and approved opaque database discriminator when necessary. Keep missing components unknown; never match an ambiguous or withheld key as a wildcard. Query/node/field IDs are scoped to parent definition. Distinguish reference stubs from definitions. Preserve dependency evidence, provenance, schema coverage, withheld/unknown details and conflicting versions. Hash canonical allowlisted definition content, not raw XML or volatile import metadata. Do not equate a hash with authenticity or completeness.
+
+**Storage:** validate all fields before persistence, including backups and temporary/recovery files. Write a validated candidate in the same storage directory, then replace the active snapshot using a verified recoverable commit strategy; retain last known good on failure. Serialize concurrent writes per profile and detect stale revisions across windows; fail closed if locking/ownership cannot be established. Never silently initialize over corrupt data. No raw XML, scripts/SQL, credential/config payloads, sensitive literals or absolute file paths. No external network. Explicit removal clears affected stored records and recovery copies under extension control; external backups are not automatically deleted.
+
+**UI:** add Catalog view/commands using existing visual style; browse metadata, inspect supported definitions and navigate dependencies. Use paged/lazy lists and indexed search for large imports; do not block preview while importing. View unavailable definitions as references or unknowns. Catalog navigation does not change current XML edges or enable mapping edits. Do not implement validation Problems, autocomplete or AI packages yet.
+
+**Suggested modules (adapt to actual repo):** shared `catalog/types`, `extract`, `identity`, `merge`, `index`, `schema`; host `catalogStore`, `catalogCommands`; UI `CatalogExplorer`, `ImportReview`, `CatalogInspector`. Do not add a database, framework or parallel app. Browser build must not import VS Code/Node filesystem modules.
+
+**Later validation boundary:** v0.2.1 will consume the same read-only lookup API, checking working references against approved profile records; missing metadata is unverified unless explicit scope/completeness supports a negative result. v0.2.2 may map these diagnostics to current source ranges. These are future consumers, not required implementation in v0.2.0.
 
 ## 12. Test architecture and performance
 
@@ -268,6 +302,10 @@ The extension host is a bundled CommonJS entry using the VS Code runtime. The pr
 - Unit-test parse, exact port resolution, missing and ambiguous references, duplicate names in distinct scopes, hierarchy cycles, unknown nodes, field/projection pairing, mapping text and clauses. Test DTD/malformed/wrong-root handling, XML-escaped strings, markup injection, masked metadata and no execution.
 - UI/browser tests: object tree expand/navigate, canvas selection and fit, all output fields accessible, Query tabs, long expressions, safe copying, original file unchanged. Test direct file launch with network disabled. Add P1 transaction and semantic preservation tests only when starting editor milestone.
 - Proposed targets from PRD: primary file opens within 3 seconds and selected flow within 1 second on designated laptop. Record browser, machine, fixture size and timings; no benchmark has been performed. Profile before adding workers or virtualization. If necessary use lazy view-model derivation, indexed searches and active-flow rendering. Workers are optional and must work in single-file offline deployment; DOMParser is not assumed available in a worker.
+
+### 12.1 Catalog testing
+
+Use METADATA_CATALOG_SPEC.md acceptance tests, including exact scoped identity, duplicate/conflict and partial import behavior, sanitized persistence, restart, backup/restore, concurrency and interrupted/corrupt writes. Use synthetic fixtures and authorized references only. Recheck standalone build and VS Code linked preview. Record measured large-export timings and actual offline VSIX smoke tests; no benchmark or test success is asserted here.
 
 ## 13. Milestones / release gates
 
@@ -278,8 +316,11 @@ The extension host is a bundled CommonJS entry using the VS Code runtime. The pr
 | 0.1.2 | Query, datastore, table and node inspectors, search/copy | First usable delivery. FR-01–14, 29 Queries and 1,568 fields, plus managed-browser acceptance |
 | 0.1.3 | Limited editor, reset, Save As | FR-15–20; native isolated validation for each supported pattern; otherwise keep read-only |
 
-The VS Code Desktop preview is covered by §11.1. Later work includes multiple-file import and more transform coverage (0.2), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). These are not current implementation commitments. Keep UI simple; no refactor for hypothetical future features.
+| 0.1.4 | Linked read-only VS Code preview | VSCODE_EXTENSION_SPEC.md; initial user trial reported, full acceptance unverified |
+| 0.2.0 | Trusted local catalog (VS Code-first) | Current milestone; METADATA_CATALOG_SPEC.md |
+
+Later work: catalog validation (0.2.1), diagnostics/autocomplete (0.2.2), approved reference context export (0.2.3), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). Keep UI simple; no refactor for hypothetical future features.
 
 ## 14. Known limitations and open decisions
 
-No native SAP import or actual browser deployment has been performed. Complete Project membership, explicit joins, GROUP BY, parallel/conditional variants, expression typing and downstream metadata synchronization remain fixture-driven investigations. Source table metadata can be missing. Layout is generated, not native Designer coordinates. Library versions, corporate approvals (including VSIX installation), deployment testing, supported edit grammar and performance must be confirmed. This architecture defines proposed choices; `PRD.md` governs product scope and `BODS_XML_SPEC.md` governs observed XML evidence. Update all affected documents/tests when changing a verified assumption.
+Native SAP import and managed-browser acceptance are not evidenced in the supplied documents. User reports initial VS Code extension usage is satisfactory; full acceptance and actual repository implementation are not independently verified in this revision. Catalog storage, import, security and performance tests are pending implementation. Complete Project membership, explicit joins, GROUP BY, parallel/conditional variants, expression typing and downstream metadata synchronization remain fixture-driven investigations. Source table metadata can be missing. Layout is generated, not native Designer coordinates. Library versions, corporate approvals (including VSIX installation), deployment testing, supported edit grammar and performance must be confirmed. This architecture defines proposed choices; `PRD.md` governs product scope and `BODS_XML_SPEC.md` governs observed XML evidence. Update all affected documents/tests when changing a verified assumption.
