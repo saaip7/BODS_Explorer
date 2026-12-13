@@ -194,3 +194,44 @@ ul { padding-left: 20px; }
 button:disabled { opacity: .56; cursor: default; }
 .review { max-width: min(850px, 94vw); max-height: 80vh; overflow: auto; border: 1px solid var(--line); padding: 20px; border-radius: 6px; }
 .review::backdrop { background: rgb(24 36 50 / 45%); }
+
+/* Standalone workspace modes and catalog */
+.toolbar[hidden], .product-workspace[hidden] { display: none; }
+.product-workspace, .catalog-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.product-modes button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.catalog-toolbar, .catalog-status, .catalog-pagination, .catalog-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.catalog-toolbar, .catalog-status, .catalog-banner {
+  padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--chrome);
+}
+.catalog-status { font-size: 13px; }
+.catalog-banner { margin: 0; }
+.catalog-grid { display: grid; grid-template-columns: minmax(235px, 28%) minmax(0, 1fr); flex: 1; min-height: 0; }
+.catalog-list, .catalog-object { overflow: auto; min-height: 0; }
+.catalog-list { background: var(--surface); border-right: 1px solid var(--line); padding: 12px; }
+.catalog-list label, .catalog-dialog label:not(.catalog-attest) { display: grid; gap: 3px; font-size: 13px; }
+.catalog-list input, .catalog-list select, .catalog-dialog input:not([type="checkbox"]), .catalog-dialog select {
+  min-width: 0; max-width: 100%; padding: 5px 7px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 4px;
+}
+.catalog-filters { margin-top: 8px; align-items: end; }
+.catalog-results { list-style: none; padding: 0; }
+.catalog-results .tree-row { display: grid; text-align: start; gap: 2px; border-bottom: 1px solid var(--line); padding: 7px 5px; }
+.catalog-results strong { overflow-wrap: anywhere; }
+.catalog-results small { color: var(--muted); }
+.catalog-object .canvas { flex: 1 0 370px; }
+.catalog-object .query-workspace { min-height: 420px; }
+.catalog-detail { border-top: 1px solid var(--line); padding: 8px 12px; }
+.catalog-detail summary, .catalog-review-row summary { cursor: pointer; overflow-wrap: anywhere; }
+.catalog-dialog { width: min(850px, 94vw); max-height: 90vh; }
+.catalog-review-scroll { max-height: 38vh; overflow: auto; border-top: 1px solid var(--line); }
+.catalog-review-row { display: flex; gap: 12px; align-items: start; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 7px 0; }
+.catalog-review-row details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.catalog-attest { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+@media (max-width: 760px) {
+  .catalog-grid { display: flex; flex-direction: column; }
+  .catalog-list { max-height: 32vh; flex-shrink: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .catalog-object { flex: 1; }
+  .catalog-review-row { flex-wrap: wrap; }
+}

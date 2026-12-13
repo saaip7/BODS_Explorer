@@ -1,8 +1,21 @@
-# BODS Explorer v0.1.3
+# BODS Explorer v0.2.0
 
 Open `dist/index.html` directly in Edge or Chrome and use **Open XML** to choose a local SAP Data Services export. For a synthetic walkthrough, open `tests/fixtures/viewer.xml`, then double-click **DF_ORDERS** and **QR_ORDERS**. Use the Object Explorer to open **DS_DEMO** under Datastores and inspect its two table schemas.
 
 The viewer includes Job and Workflow control flow, connected dataflow canvases, node and table details, and Query schema and mapping inspection. Object tabs and visual repositioning are scoped to the open file. The standalone viewer needs no server or installed runtime.
+
+## Build and reopen a local metadata catalog
+
+1. Open **Metadata Catalog → New Catalog** and enter an approved profile label for the environment or repository.
+2. Select **Import Trusted XML** and choose one or more approved exports. Review sources, withheld content, and proposed definitions. Select conflict decisions and approve the origins, profile, and local retention before applying.
+3. Search for an object or column, filter by kind or owner, and open a definition. Double-click a canvas node to open its inspector. Use **References, coverage and provenance** to follow exact links to other imported definitions.
+4. Use **Save Catalog As JSON** to download a revisioned snapshot. In a fresh session use **Open Catalog JSON** and confirm its origin to access the same graphs, mappings, and metadata without the XML files.
+
+Use **Export Backup** for a separate copy and **Restore / Merge Backup** to review changes from a backup of the same profile. Use **Open Catalog JSON** to switch profiles. Remove a definition from its details, or use **Clear Profile** to clear the active snapshot. Earlier downloads stay on disk. A download request leaves persistence unverified until the JSON is reopened.
+
+The catalog preserves approved logical metadata and verified graph connections. It retains direct column mappings with matching structured references, safe column-to-column conditions, and supported sorting. Expressions containing literals or free-form logic are withheld. Project job references with unverified identity, unknown transform internals, and database-qualified references with protected discriminators remain visibly unresolved. Snapshots are read-only metadata and can contain confidential logical names. Keep them in approved local storage.
+
+See [catalog acceptance results](docs/METADATA_CATALOG_SPEC.md#v020-implementation-and-acceptance) for verified behavior and browser limitations.
 
 ## Correct a direct mapping in your XML
 
@@ -52,10 +65,10 @@ npm run test:offline
 npm run test:browser
 ```
 
-`npm run dev` starts Vite for development. The build packages only `dist/index.html`. The offline test exercises the built file in jsdom with external loading blocked. The browser test launches installed Edge over a debugging pipe, disables page networking, opens via `file://` and checks canvas, Query and table navigation plus the request log. On success it captures synthetic screenshots in `tests/offline/.profile/`. Set `BODS_BROWSER_PATH` to point to Chrome or a different Edge install.
+`npm run dev` starts Vite for development. The build packages only `dist/index.html`. The offline tests exercise the built file in jsdom with external loading blocked, including catalog review, Blob contents, and JSON reopen in a fresh session at a different HTML path. The browser test opens the file in Chromium with page networking disabled and exercises XML editing, catalog selection, actual downloads, and reopen. Set `BODS_BROWSER_PATH` to point to Chrome or a different Edge install.
 
 ## Scope and input
 
 Use UTF-8 XML, with or without a BOM. The parser rejects DTD or entity declaration markers anywhere in the file, including comments and CDATA. References are resolved by their case and whitespace. The display policy protects connection configuration, script bodies, variable values, paths and recognized sensitive expressions.
 
-Project membership, explicit JOIN and GROUP BY serialization, and unverified control constructs require further XML evidence. Multi-input FROM and supported WHERE predicates show the original references and expressions. Use approved synthetic or sanitized inputs for development. Corporate deployment requires the managed-browser acceptance in [PRD.md](PRD.md).
+Project membership, explicit JOIN and GROUP BY serialization, and unverified control constructs require further XML evidence. Multi-input FROM and supported WHERE predicates show the original references and expressions in XML Explorer. Use approved synthetic or sanitized inputs for development. Corporate deployment requires the managed-browser acceptance in [PRD.md](docs/PRD.md).

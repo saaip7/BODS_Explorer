@@ -302,3 +302,170 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     window.close();
   }
 });
+
+test('catalog import, approval, downloads and JSON-only reopen in a fresh offline HTML session', async () => {
+  const html = await readFile(htmlUrl, 'utf8');
+  const moduleTag = /<script type="module">([\s\S]*?)<\/script>/;
+  const script = html.match(moduleTag)?.[1];
+  assert.ok(script);
+  const testHtml = html.replace(moduleTag, '').replace('</body>', () => `<script>${script}</script></body>`);
+  const resources = [];
+  class OfflineResources extends ResourceLoader {
+    fetch() { resources.push('external'); throw new Error('Unexpected external resource.'); }
+  }
+  const windows = [];
+  function start(url) {
+    const errors = [];
+    const console = new VirtualConsole();
+    console.on('jsdomError', error => errors.push(error.message));
+    const { window } = new JSDOM(testHtml, {
+      url, runScripts: 'dangerously', resources: new OfflineResources(), virtualConsole: console,
+      beforeParse(browser) {
+        browser.TextDecoder = TextDecoder;
+        browser.TextEncoder = TextEncoder;
+        browser.fetch = () => { resources.push('network'); throw new Error('Unexpected network request.'); };
+        Object.defineProperty(browser.crypto, 'subtle', { value: { digest: (alg, data) => webcrypto.subtle.digest(alg, Buffer.from(data)) } });
+        browser.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+        browser.HTMLDialogElement.prototype.close = function () { this.open = false; };
+      },
+    });
+    windows.push(window);
+    const { document } = window;
+    const text = selector => document.querySelector(selector)?.textContent ?? '';
+    const wait = async (selector, pattern) => {
+      for (let i = 0; i < 150; i++) {
+        if (pattern ? pattern.test(text(selector)) : document.querySelector(selector)) return;
+        await delay(20);
+      }
+      assert.fail(`Expected ${selector} ${pattern ?? ''}. ${text('.load-error')}`);
+    };
+    const click = label => {
+      const button = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === label);
+      assert.ok(button, label);
+      assert.equal(button.disabled, false, label);
+      button.click();
+    };
+    const value = (selector, next) => {
+      const input = document.querySelector(selector);
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, next);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    };
+    const select = (label, ...entries) => {
+      const input = document.querySelector(`[aria-label="${label}"]`);
+      const files = entries.map(([name, bytes, read = () => Uint8Array.from(bytes).buffer]) => {
+        const file = new window.File([bytes], name);
+        file.arrayBuffer = async () => read();
+        file.text = async () => new TextDecoder().decode(bytes);
+        return file;
+      });
+      Object.defineProperty(input, 'files', { configurable: true, value: files });
+      input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    };
+    const attest = () => document.querySelector('.catalog-attest input').click();
+    const dirty = () => !window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }));
+    return { window, document, text, click, value, select, wait, attest, dirty, errors };
+  }
+  try {
+    const app = start(htmlUrl.href);
+    const fixture = name => readFile(new URL(`../fixtures/${name}.xml`, import.meta.url));
+    const original = await fixture('reference-only');
+    const split = original.toString().replace(/\s*<DITable\b[\s\S]*?<\/DITable>/g, '');
+    const tables = original.toString().match(/<DITable\b[\s\S]*?<\/DITable>/g);
+    const side = Buffer.from('<DataIntegratorExport>' + tables.join('') + '</DataIntegratorExport>');
+    app.select('Select local XML', ['working.xml', original]);
+    await app.wait('.file-link', /working.xml/);
+    app.click('Metadata Catalog');
+    await app.wait('.catalog-status', /No catalog open/);
+    app.click('New Catalog');
+    await app.wait('.catalog-dialog[open]');
+    app.value('.catalog-dialog input:not([type=checkbox])', 'Synthetic DEV');
+    app.attest();
+    app.click('Create Catalog');
+    await app.wait('.catalog-status', /Synthetic DEVRevision 0/);
+    await delay(30);
+    assert.equal(app.dirty(), true);
+    let finishRead;
+    const slowRead = new Promise(resolve => { finishRead = resolve; });
+    app.select('Select approved XML files', ['slow.xml', original, () => slowRead]);
+    await app.wait('.catalog-banner', /Reading XML/);
+    app.click('Cancel Import');
+    finishRead(Uint8Array.from(original).buffer);
+    await app.wait('.catalog-banner', /Import cancelled/);
+    assert.equal(app.document.querySelector('.catalog-dialog'), null);
+    app.select('Select approved XML files', ['flow.xml', Buffer.from(split)], ['tables.xml', side]);
+    await app.wait('.catalog-dialog', /tables.xml/);
+    assert.equal(app.document.querySelector('.catalog-dialog .primary').disabled, true);
+    app.click('Cancel');
+    await app.wait('.catalog-status', /0 definitions/);
+    app.select('Select approved XML files', ['flow.xml', Buffer.from(split)], ['tables.xml', side], ['broken.xml', Buffer.from('<bad')]);
+    await app.wait('.catalog-dialog', /Rejected/);
+    app.attest();
+    app.click('Approve Selected Changes');
+    await app.wait('.catalog-status', /Revision 1/);
+    app.value('.catalog-list input', 'DISPLAY_NAME');
+    await app.wait('.catalog-results', /DISPLAY_NAME/);
+    app.document.querySelector('.catalog-results button').click();
+    await app.wait('.catalog-object .expression', /^ITEM.SHORT_NAME$/);
+    assert.equal(app.document.querySelector('.catalog-object .mapping-editor'), null);
+    app.click('Back to DF_CATALOG');
+    await app.wait('.catalog-object [data-edge]');
+    assert.equal(app.document.querySelectorAll('.catalog-object [data-edge]').length, 2);
+    app.click('XML Explorer');
+    assert.equal(app.text('.file-link'), 'working.xml');
+    app.click('Metadata Catalog');
+
+    let blob, filename;
+    app.window.URL.createObjectURL = () => { throw new Error('Synthetic blocked download.'); };
+    app.click('Save Catalog As JSON');
+    await app.wait('.load-error', /did not start the download/i);
+    assert.doesNotMatch(app.text('.catalog-status'), /Export requested/);
+    app.window.URL.createObjectURL = value => { blob = value; return 'blob:catalog-test'; };
+    app.window.URL.revokeObjectURL = () => {};
+    app.window.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
+    app.click('Save Catalog As JSON');
+    await app.wait('.catalog-status', /disk save unverified/);
+    assert.equal(app.dirty(), true);
+    const downloaded = await new Promise(resolve => {
+      const reader = new app.window.FileReader();
+      reader.onload = () => resolve(Buffer.from(reader.result));
+      reader.readAsArrayBuffer(blob);
+    });
+    assert.match(filename, /^BODS_Catalog_.*_r1\.json$/);
+    assert.doesNotMatch(downloaded.toString(), /<DataIntegratorExport|originalBytes|WITHHELD_PASSWORD/);
+    app.click('Export Backup');
+    await app.wait('.catalog-banner', /Backup download requested/);
+    assert.match(filename, /_backup\.json$/);
+
+    const moved = start(new URL('elsewhere/BODS_Explorer.html', htmlUrl).href);
+    await moved.wait('.product-modes');
+    moved.click('Metadata Catalog');
+    await moved.wait('.catalog-status', /No catalog open/);
+    moved.select('Select catalog JSON', [filename, downloaded]);
+    await moved.wait('.catalog-dialog', /Synthetic DEV/);
+    moved.attest();
+    moved.click('Open Approved Catalog');
+    await moved.wait('.catalog-status', /Reopened snapshot/);
+    assert.equal(moved.dirty(), false);
+    moved.value('.catalog-list input', 'DISPLAY_NAME');
+    await moved.wait('.catalog-results', /DISPLAY_NAME/);
+    moved.document.querySelector('.catalog-results button').click();
+    await moved.wait('.catalog-object .expression', /^ITEM.SHORT_NAME$/);
+    moved.select('Select catalog JSON', ['invalid.json', Buffer.from('{"schemaVersion":123}')]);
+    await moved.wait('.load-error', /schema version/);
+    assert.match(moved.text('.catalog-status'), /Revision 1/);
+    moved.window.confirm = () => true;
+    moved.click('Clear Profile');
+    await moved.wait('.catalog-status', /Revision 2.*0 definitions/);
+    moved.select('Select backup JSON', [filename, downloaded]);
+    await moved.wait('.catalog-dialog', /Review backup merge/);
+    moved.attest();
+    moved.click('Approve Selected Changes');
+    await moved.wait('.catalog-status', /Revision 3/);
+    assert.doesNotMatch(moved.text('.catalog-status'), /· 0 definitions/);
+    assert.deepEqual(app.errors, []);
+    assert.deepEqual(moved.errors, []);
+    assert.deepEqual(resources, []);
+  } finally {
+    for (const window of windows) window.close();
+  }
+});

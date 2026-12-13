@@ -2,15 +2,15 @@
 
 | Item | Value |
 | --- | --- |
-| Specification revision | 1.0 — 13 December 2026 |
+| Specification revision | 1.1 — 13 December 2026 (HTML-first; supersedes 1.0) |
 | Current implementation target | v0.2.0 |
-| Status | Agreed direction; implementation and tests pending |
-| Host | Existing VS Code Desktop extension, offline |
-| Companion documents | PRD.md rev 0.4, ARCHITECTURE.md rev 0.4, AGENTS.md, BODS_XML_SPEC.md, VSCODE_EXTENSION_SPEC.md |
+| Status | Standalone catalog implemented. See the acceptance results below for pending live-browser checks |
+| Host | Existing standalone HTML application, offline via file:// |
+| Companion documents | PRD.md rev 0.5, ARCHITECTURE.md rev 0.5, AGENTS.md, BODS_XML_SPEC.md, VSCODE_EXTENSION_SPEC.md |
 
 ## 1. Purpose
 
-BODS Explorer currently inspects individual exported XML documents. The user reports that the v0.1.4 VS Code extension is satisfactory in initial use, although extensive testing is still outstanding. The next goal is persistent knowledge of real, existing BODS objects so future generated XML can be checked against approved references rather than relying on AI assumptions.
+BODS Explorer currently inspects individual exported XML documents. The user reports that the v0.1.4 VS Code extension is satisfactory in initial use; extensive testing remains outstanding. The next goal is persistent knowledge of approved BODS object definitions in the standalone HTML application. The catalog supports global metadata search, browsing actual retained ETL flows, cross-export dependency navigation, and future working-XML validation, where-used analysis and lineage. Reducing AI hallucinations is one benefit, not the sole purpose. VS Code remains a lightweight linked preview, with no catalog changes in v0.2.0.
 
 The catalog stores metadata, not business data or a runnable copy of the repository. It represents imported snapshots: it cannot independently prove that an object still exists in a live BODS repository, that an export is authentic, or that generated XML will import/execute correctly. User attestation is the trust source. Native BODS validation remains required for XML changes.
 
@@ -18,31 +18,45 @@ The catalog stores metadata, not business data or a runnable copy of the reposit
 
 | Version | Deliverable | Scope |
 | --- | --- | --- |
-| **0.2.0** | **Local Metadata Catalog MVP** | Explicit trusted import, safe extraction, persistent JSON, browse/search, exact dependency lookup, import review, backup/restore/removal |
-| 0.2.1 | Catalog-based validation | Check working references against catalog; coverage-aware diagnostics |
-| 0.2.2 | VS Code diagnostics and autocomplete | Problems panel, source highlighting and context-aware suggestions |
+| **0.2.0** | **Local Metadata Catalog MVP** | Explicit trusted import, normalized XML-to-JSON extraction, portable JSON save/load, browse/search, retained visual models, exact catalog dependency lookup, import review, backup/restore/removal |
+| 0.2.1 | Cross-file resolution and catalog-based validation | Enrich working XML with exact approved missing metadata, clearly label provenance; check references with coverage-aware diagnostics |
+| 0.2.2 | Where-used and object dependencies | HTML reverse dependency search and direct/transitive object relationship views |
 | 0.2.3 | AI reference context export | Selected, minimized, approved sanitized metadata packages |
 | 0.3+ | Advanced features | Expression editing, comparison, lineage, impact analysis and eventually visual creation |
 
-Only v0.2.0 is authorized by this specification. Its internal checkpoints are not separate user-facing releases. Do not implement the future validators, autocomplete or AI export yet. No SAP/SQL connectivity, actual data rows, database server, AI runtime, automatic synchronization with BODS, multi-user access, visual XML editing or XML generation. Do not replace the existing standalone HTML or VS Code viewer. Catalog backup is an internal portable metadata format, not a BODS XML export or AI prompt package.
+Only v0.2.0 is authorized by this specification. Its internal checkpoints are not separate user-facing releases. Do not implement working-XML catalog fallback, future validators, reverse dependency analysis, autocomplete or AI export yet. No SAP/SQL connectivity, actual data rows, database server, AI runtime, automatic synchronization with BODS, multi-user access, visual XML editing or XML generation. Extend the existing standalone HTML without replacing the viewer/editor; preserve VS Code preview in maintenance mode. Do not deliver a new VSIX. Catalog backup is an internal portable metadata format, not a BODS XML export or AI prompt package.
 
 ## 3. User workflow
 
-1. Open an approved local VS Code workspace and select or create a catalog profile for the intended environment/repository. Use a safe logical label, not a connection string.
-2. Choose **BODS Explorer: Import Trusted Metadata**. Select one/multiple local XML files, or a folder of XML exports. Folder mode lists candidates for review before reading them; non-recursive by default. Never watch a folder or automatically import from an open editor.
-3. Parse selected files safely. Show inventory, missing definitions, withheld fields, duplicate/conflict groups, and proposed changes. Show source basenames only if approved; otherwise use opaque source labels. Invalid files are identified separately and never silently imported.
-4. Explicitly confirm the intended profile, approved source provenance, local retention authorization and selected changes. Nothing is persisted before confirmation. A confirmation is not proof of native validity.
-5. Open **BODS Explorer: Open Metadata Catalog**. Browse groups, search names/fields, inspect actual supported metadata and follow exact dependencies in the selected profile. Restart VS Code and verify the catalog is still available.
-6. Import a newer approved export later; review conflicts and choose whether to retain or replace an active definition. An absent record in the later file does not delete an earlier record.
-7. Export a metadata-only backup when needed, restore through a reviewed import, or remove selected records/clear the profile. Normal XML preview is always separate and does not change trusted state.
+1. Open the standalone HTML directly in the approved browser and switch to **Metadata Catalog**. Choose **New Catalog** (safe environment/repository profile label and opaque ID) or **Open Catalog JSON** (explicitly select a previously saved snapshot). One active profile at a time; no automatic discovery of local files.
+2. Choose **Import Trusted XML**. Select one or multiple approved local BODS XML exports using the browser file picker. Optional folder selection may list XML candidates if supported by the browser and allowed by policy; use multi-file selection as the guaranteed fallback. No implicit recursion, watch or registration of the XML already open in the viewer.
+3. Parse and normalize selected files. Show actual definitions, references, omitted/withheld/unsupported data, coverage, duplicate/conflict groups and proposed changes. Use approved source labels only. Invalid files are identified separately; never silently import them.
+4. Explicitly approve the destination profile, source provenance, authorized local retention and selected changes. Commit the reviewed records as one validated in-memory update. Show new/identical/changed/rejected counts. Nothing is written to disk automatically.
+5. Browse definitions, search object/field names, open supported graph and inspector views reconstructed from catalog records, and follow exact dependencies within the profile. Original XML is not required for catalog viewing; graph details that could not be retained stay unavailable.
+6. Choose **Save Catalog As JSON**. Validate and download a versioned, metadata-only snapshot with a new filename. The browser handles the save dialog/download destination. Keep the downloaded file in an approved local folder. Display active revision and last requested export revision; verify persistence by reopening the actual file. Do not claim a download is confirmed on disk.
+7. On a later session or after replacing/updating the HTML file, use **Open Catalog JSON** to load the snapshot; validate schema, content and source attestation before activation. No browser origin storage is needed. Warn before discarding unsaved catalog changes or switching profile; working XML edit warnings remain separate.
+8. Import newer approved XML later and review conflicts. Missing definitions in later partial exports do not delete existing ones. Export the updated JSON, keep an earlier snapshot as backup if authorized, or restore/merge an approved backup with review. Remove selected definitions or clear the active profile with confirmation. All existing downloaded files and original XML remain unchanged.
+
+Example user-managed layout (not mandatory; no automatic path access):
+
+```text
+BODS Explorer/
+  BODS_Explorer.html
+  catalog/
+    DEV_Catalog_r1.json
+    DEV_Catalog_r2.json
+    TEST_Catalog_r1.json
+```
+
+The same HTML can explicitly open any authorized compatible catalog. JSON is a portable metadata snapshot, not a native BODS XML import file or a lossless XML representation.
 
 ## 4. Interface
 
-Reuse the current UI components and layout conventions. A separate Webview panel or existing extension view is acceptable; select whichever integrates most simply with the actual repository. Do not redesign the linked XML preview or hijack XML file associations.
+Reuse current HTML UI components and layout conventions. Add an explicit Metadata Catalog mode alongside XML Explorer; keep the current XML viewer/editor and its open tabs intact. No new VS Code view or command. Do not add functional-looking future Validation/Dependencies tabs until implemented.
 
 ```text
 +------------------------------------------------------------------+
-| BODS Metadata Catalog   Profile: DEMO_DEV    Import   Backup ...   |
+| BODS Metadata Catalog   DEMO_DEV   New/Open   Import XML   Save As |
 | Search objects / columns ...           Last approved import ...  |
 +-----------------------+------------------------------------------+
 | Projects              | Selected object: qualified logical name  |
@@ -57,17 +71,17 @@ Reuse the current UI components and layout conventions. A separate Webview panel
 | Functions             |                                          |
 | Other / unresolved    |                                          |
 +-----------------------+------------------------------------------+
-| Counts of definitions and references separately; storage status   |
+| Definitions / references | Revision | Unsaved / export requested  |
 +------------------------------------------------------------------+
 ```
 
 - Keep profile selection visible; switching profiles changes catalog data, never the open XML. Do not search across profiles by default.
 - Search object type/name, qualified table name and available column names; filters by kind, schema, definition/reference and conflict status. Search may be case-insensitive for convenience; identity matching is exact and independent of search.
 - Expand Datastore → owner/schema → table → columns, and Project → Job → Workflow/Data Flow where evidenced. Provide standalone groups for unattached objects. Distinct call sites and reused definitions are not duplicates. Avoid recursive cycle expansion.
-- Detail view shows meaningful contents: table schema, call steps, flow nodes/edges, Query fields and safely retained mappings/clauses, dependencies, provenance and availability. Reuse existing inspectors/graph where practical; a structured node/step list with actual relationships is acceptable for this MVP if the graph needs unavailable content. No raw XML reconstruction from catalog records.
+- Detail view shows meaningful contents: table schema, call steps, flow nodes/edges, Query fields and safely retained mappings/clauses, dependencies, provenance and availability. Reuse existing read-only canvas and inspectors for supported Data Flows and control structures from retained JSON records, including actual recorded edges. A structured list is a fallback only for unsupported/withheld graph details; an inventory alone does not meet acceptance. No raw XML reconstruction or mapping editor from catalog records.
 - Distinguish `Available`, `Reference only`, `Unknown/withheld`, `Unsupported`, `Conflict`, and `Missing in this profile` for browsing. These are not validation verdicts.
-- Imported catalog records do not have a guaranteed live source location. Do not jump to stale line numbers or automatically open stored paths. Existing editor-to-visual navigation only uses current document/version ranges; catalog navigation opens the catalog definition instead.
-- Empty state, import progress/cancel, clear errors, confirmation dialogs, keyboard access, both themes and narrow window layout. Do not display a success state for a failed commit.
+- Imported catalog records do not have a guaranteed live source location. Do not jump to stale line numbers or automatically open stored paths. Catalog navigation opens the catalog definition instead. The existing VS Code editor-to-visual navigation is independent and unchanged.
+- Empty state, import progress/cancel, clear errors, confirmation dialogs, keyboard access, existing supported themes and narrow window layout. Do not display a success state for a failed commit.
 
 ## 5. Metadata extraction and coverage
 
@@ -85,13 +99,13 @@ Use existing verified parser semantics and XML paths from BODS_XML_SPEC.md. Read
 | Custom function | Approved name, evidenced safe parameter and return-type metadata, references | Raw function/script body, inferred return type |
 | Other objects | Approved logical identity, type tag, safe references if supported | Unsupported internals, raw subtree |
 
-Descriptions, mapping expressions, WHERE text, variable values and other free-form text may contain sensitive literals, SQL or identifiers. Default to withholding unreviewed free-form content. Retain only explicitly approved content that passes the allowlist/redaction policy; if safety cannot be established, omit the content and record availability as withheld. Do not persist raw scripts, raw SQL, paths, raw connection metadata or secrets even in otherwise trusted exports. A missing/withheld expression must not appear empty or complete. Safe structure can still be browsed. Never execute any of it.
+Descriptions, mapping expressions, WHERE text, variable values and other free-form text may contain sensitive literals, SQL or identifiers. Default to withholding unreviewed free-form content. Allow safe structured direct references to be retained using the existing verified parser; present other eligible expression text for explicit approval under the retention policy. Retain only explicitly approved content that passes the allowlist/redaction policy; if safety cannot be established, omit the content and record availability as withheld. Do not persist raw scripts, raw SQL, paths, raw connection metadata or secrets even in otherwise trusted exports. A missing/withheld expression must not appear empty or complete. Safe structure can still be browsed. Never execute any of it.
 
 Coverage is per definition and field group: `complete` (explicitly evidenced/attested for the supported scope), `partial`, `unknown`, `withheld`, `unsupported`. Default unknown where there is insufficient evidence. A table may have complete column names but incomplete key or nullability metadata; record separately. Counts, a successful parse, or a single export do not establish repository-wide completeness. Record import scope and whether definitions are explicitly present; no negative proof from reference-only records. Any future completeness attestation must be scope-specific and cannot override parser evidence of omissions/conflicts.
 
 ## 6. Identity, dependencies and trust
 
-- Catalog is scoped to a workspace and an explicitly selected environment/repository profile. A profile ID is a safe opaque identifier with an approved display label. Profile assignment is intentional; do not derive environment identity from endpoint/credential values.
+- Catalog is scoped to an explicitly selected environment/repository profile, independent of the HTML location or browser origin. A profile ID is a safe opaque identifier with an approved display label. Profile assignment is intentional; do not derive environment identity from endpoint/credential values.
 - Named definitions: `(profileId, kind, exact logical name)` with additional approved scope components when required by evidenced format. Table: `(profileId, datastore, databaseDiscriminator?, owner/schema, table)`; database component may be an approved opaque discriminator rather than a private database name. If a database component is needed to distinguish candidates and is missing/withheld, do not choose arbitrarily. Use collision-safe tuples rather than concatenation with ambiguous separators. Never store sensitive raw identifiers solely to make matching easier.
 - Query/node/column: identity scoped to owning definition, using evidenced names, paths or ordinal when appropriate. These are snapshot-local structural IDs, not permanent SAP IDs. A renamed or reordered child may not match the old child; do not invent stable lineage. No cross-file match by ordinal alone.
 - Separate `Definition` from `Reference`. Reference records carry type, scope, known identity and resolution status; unresolved stubs never count as a trusted definition. A Data Flow call can point to an imported definition, but it does not create one.
@@ -146,50 +160,45 @@ interface TableDefinition {
 }
 ```
 
+A Data Flow definition must retain enough JSON-safe structural data for the existing canvas and inspector: parent-scoped node IDs, node kind/tag/approved label, input/output port IDs and safe names, exact edges referencing existing node/port IDs, unresolved input records, ordered Query field/type metadata, approved mapping text and available clause/reference summaries, and physical table/file-format reference tuples. Store supported Job/Workflow step hierarchy and evidenced control relationships similarly. Validate all internal edge endpoints and preserve unknown/withheld states. Do not serialize session DOM references or native XML line positions; use a read-only view adapter with editing/export disabled. A catalog field's approved retained mapping text is not a runnable XML expression tree or proof of native compatibility.
+
 Snapshot envelope: `schemaVersion`, `profileId`, approved `profileLabel`, monotonic `revision`, `updatedAt`, typed active definitions, unresolved references, approved conflict summaries and provenance records. Keep conflict candidates in memory until the user decides; persistence of a safe alternative version is optional and not required. If a conflict remains unresolved, persist enough approved identity/hash/provenance information to mark it unresolved and request reimport, not an unreviewed full payload. A known conflict must not silently count as a definitive active match. Reference resolution is derived from the current snapshot, not a permanently stored boolean.
 
-Canonical fingerprint: SHA-256 (bundled platform crypto) of canonical allowlisted semantic content, with deterministic key ordering and preservation of meaningful field/step/expression order. Exclude timestamps, provenance and transient IDs; include coverage states where they affect equivalence. Equal fingerprints indicate equal normalized retained content, not equal raw XML, authenticity or native correctness. Withheld information can make two raw definitions appear identical; describe them as identical retained metadata.
+Canonical fingerprint: SHA-256 (browser crypto when verified under file://; otherwise a reviewed small offline bundled implementation) of canonical allowlisted semantic content, with deterministic key ordering and preservation of meaningful field/step/expression order. Exclude timestamps, provenance and transient IDs; include coverage states where they affect equivalence. Equal fingerprints indicate equal normalized retained content, not equal raw XML, authenticity or native correctness. Withheld information can make two raw definitions appear identical; describe them as identical retained metadata.
 
 ## 8. Storage mechanism
 
-Choose one versioned JSON snapshot per profile as the simplest consistent transaction boundary. The earlier per-kind JSON file layout was illustrative; separate logical indexes do not require separate disk files. Use no SQLite, SQL Server, IndexedDB or service for this milestone.
+Use one versioned portable JSON snapshot per environment/repository profile. No database, server, IndexedDB, localStorage catalog storage or required File System Access API. The app file remains self-contained; the catalog is an explicitly selected separate data file. A catalog is not embedded into HTML or the VSIX. This works without relying on browser origin-specific persistence or background local filesystem access.
 
-```text
-<ExtensionContext.storageUri>/bods-catalog/
-  profiles.json                 # safe IDs, labels, schema version
-  profiles/
-    <opaque-profile-id>/
-      catalog.json              # active validated snapshot
-      catalog.previous.json     # optional last-known-good, same security policy
-      catalog.tmp               # temporary candidate, never raw XML
-```
+- **Open Catalog JSON:** browser File API, user-selected local JSON only. Apply file-size/depth/record limits; strict runtime schema, nested allowlists, uniqueness, profile, coverage and canonical fingerprint checks. Reject malformed, corrupt or incompatible input without replacing active state. Require user attestation of provenance and local retention; do not trust a `trusted` flag/hash alone. Explicit tested non-destructive migrations only.
+- **Active state:** one profile in memory; rebuild per-kind and scoped identity Maps, dependency and search indexes from the approved records. Keep current working XML/edits completely separate. New profile/switch/open asks before discarding unexported changes. Clear catalog on page close/reload unless the user reopens saved JSON.
+- **Update transaction:** stage validated candidates against active revision, review conflicts, commit immutable snapshot only after explicit approval and complete candidate validation. Stale review cannot overwrite newer in-memory revision. On any parse/merge/validation failure, keep current active state. Revision increments for approved mutations; no partial writes or silent resets.
+- **Save Catalog As JSON:** validate complete allowlisted snapshot, serialize via JSON.stringify, parse it again, verify schema and normalized semantic equivalence, then use Blob + browser download with a safe filename such as `DEMO_DEV_Catalog_r2.json`. Revoke object URLs when safe. Do not overwrite source files or automatically save into folders. Browser decides actual filename/destination; application cannot guarantee download completed, OS disk writes were atomic or user did not cancel. Show last export *requested* revision, offer explicit re-open verification, and warn about unexported changes. If download fails or is blocked, retain the active state and permit retry. No promise of automatic recovery after browser crash; last valid user-saved snapshot is the recovery point.
+- **Backup / multi-session:** user keeps earlier versioned files as permitted; no background synchronization, cross-tab file locking or single authoritative on-disk path. Reopening an older or divergent revision is explicit; merging snapshots requires profile compatibility and conflict review, never silently replace or infer latest from filename. Treat restored JSON as untrusted data. Use Maps or safe records and reject unsafe keys/prototype pollution. No unrecognized attributes copied into snapshots. User-managed exports/backups may contain confidential metadata even without credentials; JSON is not encryption. Never commit, share or sync them without authorization.
+- **Removal:** remove/clear from active in-memory state and recompute indexes; next explicit download reflects removal. Existing JSON files, old backups and source XML cannot be modified/deleted by this app. Clearly communicate this rather than promise secure erasure.
 
-Paths are illustrative and extension-owned. Require a local trusted workspace with a valid storage URI; if absent, prompt to open an approved workspace, not a silent global fallback. No automatic storage in repository source tree, Settings Sync, Webview localStorage, Git, or external directory. No shared/global catalog yet. Local filesystem permissions and corporate policy still matter; JSON is not encryption. Use opaque validated profile identifiers, constrain all paths within the storage root, and do not follow untrusted symlinks or XML-specified paths.
-
-Host owns IO; the Webview receives only necessary view data. Serialize writes, use a revision check and verified exclusive ownership/locking across windows (or explicitly reject concurrent writers). Validate candidate and reread it before replacing the active file using a recoverable same-directory strategy tested on Windows. Never assume a rename alone is atomic across all filesystems. Retain a valid old snapshot if any step fails. Handle interruptions with explicit recovery of a validated last-known-good snapshot; corrupted/unsupported snapshots show a recovery error and are not overwritten or silently reset. All temporary/recovery data obey the same allowlist. Clean up temporary files safely; on removal/clear ensure stale recovery copies cannot restore removed records. External exported backups remain user-managed; do not claim forensic secure erasure.
-
-Load schema version and verify structure, types, bounds, uniqueness, profile identity and fingerprints before use. Reject unknown incompatible versions; migrations are explicit, tested, non-destructive. Apply the same checks to backup/restore. Avoid prototype pollution and unsafe object keys; use Maps or safe records. Unknown fields must not be copied into persisted output. Rebuild in-memory indexes after successful commit. A failed/cancelled import cannot mutate active storage or UI trust state.
+Keep `schemaVersion`, `profileId`, `revision`, safe provenance and coverage portable. The application must reopen a compatible snapshot even after the HTML moves to another folder or is replaced with a new compatible build. Optional browser storage or file handles may be evaluated only in a later authorized milestone with managed-browser testing.
 
 ## 9. Import and merge algorithm
 
-1. Host obtains files from an explicit native selection. Folder selection previews eligible `.xml` files, ignores non-XML, symlinks and unapproved nested paths. Apply configurable per-file, total byte and file-count limits; show reason rather than truncate. Process in bounded batches; cancellation leaves current snapshot unchanged.
-2. Reuse existing safe parser (root, encoding, malformed XML, DTD/entity prohibitions). If browser DOMParser is used, parse in existing Webview or suitable local context and send only allowlisted candidate records to host. Do not add a second semantic parser without justification. No automatic reads of referenced files or paths. Never store raw input. Release imported XML memory once no longer needed.
-3. Extract supported definitions and references, safe provenance and coverage. Validate strict runtime schema again at host boundary. Reject untrusted message-supplied paths, IDs, arbitrary write payloads or command execution. Bind a short-lived review ID to selected profile/revision/candidates and require explicit confirmation. Do not let arbitrary Webview events act as trust attestation.
+1. Browser obtains explicitly selected File objects via file picker (`multiple`). Optional directory input may expose user-selected candidates; preview eligible XML, exclude unapproved nested entries and ignore non-XML. No programmatic path traversal, symlink resolution or reading unrelated paths; multi-file fallback mandatory. Apply configurable per-file, total byte and file-count limits; explain exclusions rather than truncate. Process in bounded batches; cancellation between files/phases leaves active state unchanged (do not promise interruption during synchronous DOMParser).
+2. Reuse existing safe parser (root, encoding, malformed XML, DTD/entity prohibitions). Reuse browser DOMParser and existing parser/resolver, then project into normalized plain records. Do not add a second semantic parser without justification. Preserve only supported, safe visual model fields; never serialize the DOM as a generic object tree. No automatic reads of referenced files or paths. Never store raw input. Release imported XML memory once no longer needed.
+3. Extract supported definitions and references, safe provenance and coverage. Validate strict runtime schema before review and again before commit. Reject unsafe keys, arbitrary unknown metadata, paths and executable content. Bind the review to selected profile/revision/candidates and require explicit confirmation via UI. No imported text or serialized flag can act as trust attestation.
 4. Group by scoped identity. Compare normalized fingerprints with active records and duplicates within the batch. Review classifications: new, identical retained metadata, changed/conflicting, ambiguous identity, invalid/unsupported, reference only. Withheld content is visibly noted. No hardcoded sample names/counts.
 5. Review conflicting records before commit. Default keep current active definition; unresolved conflicts remain visible and block definitive lookup. User may explicitly keep or replace with an approved complete candidate; partial new definitions cannot silently overwrite complete fields. Do not merge columns across snapshots in a way that creates a definition never observed. If scope is ambiguous, keep unresolved instead of creating a misleading qualified key. No deletion based on absence in an import.
-6. On explicit approved commit, update active definitions, safe provenance and resolution state in one transaction. Duplicate identical records may accumulate distinct safe provenance without duplicate active objects. Reimporting the exact same retained record is idempotent for definition count. Stale review revision requires re-review. Show result counts and rejected files; an explicitly chosen valid subset may proceed only after clear review.
+6. On explicit approved commit, update active in-memory definitions, safe provenance and resolution state in one transaction. Mark the catalog changed; require explicit Save Catalog As JSON to persist. Duplicate identical records may accumulate distinct safe provenance without duplicate active objects. Reimporting the exact same retained record is idempotent for definition count. Stale review revision requires re-review. Show result counts and rejected files; an explicitly chosen valid subset may proceed only after clear review.
 7. Rebuild per-kind and scoped identity Maps, dependency index and search data. Show exact qualified links and unresolved references. No network calls or native BODS import.
 
 ## 10. Backup, restore and removal
 
-- **Export Catalog Backup**: explicit user-selected local destination and review; metadata-only schema, approved labels, coverage, fingerprints and provenance; no raw XML, credentials, raw scripts, source paths or working edits. Use new filename/confirm replacement of backup, never overwrite BODS XML. Restrict to authorized local destinations; not an AI context export.
-- **Restore Catalog Backup**: treat JSON as untrusted, bound size and depth, validate schema and content, require approved provenance attestation and profile mapping. Review additions/conflicts using normal import transaction. Default merge; no silent profile replacement or automatic trust based on input flags. Unsupported versions, malicious content and corrupted files leave active catalog unchanged.
-- **Remove Object**: confirm selected definition. Keep dependent definitions intact; recompute references as unresolved where relevant. No cascade deletion unless separately requested and reviewed. Remove affected stored content from active and extension-owned recovery artifacts.
-- **Clear Profile**: confirm profile label and counts, remove its catalog data/recovery copies and reset indexes. Other profiles and external backups remain unchanged. No write to source XML files.
+- **Save Catalog As JSON / Export Backup:** same validated metadata-only snapshot format. Use distinct revisioned filename or explicit backup name, with browser-managed download. No source XML overwrite, raw XML, credentials, source paths or working edits. This is not an AI context export. Save to authorized local storage only.
+- **Open Catalog JSON / Restore Backup:** treat JSON as untrusted; bound size and depth, validate schema/content/fingerprint and require provenance/retention attestation. Normal Open explicitly activates the selected profile after discard warning. Restore/Merge into an active profile requires identity compatibility and explicit conflict review; no silent profile replacement or auto-trust based on serialized flags. Bad files leave active state unchanged.
+- **Remove Object:** confirm selected definition; keep dependent definitions, recompute affected references as unresolved, no cascade deletion by default. Mark dirty and require a new JSON export to persist removal.
+- **Clear Profile:** confirm profile label and counts, clear selected in-memory snapshot and indexes. Warn about unsaved changes and explain that other profiles, original XML and prior downloaded files/backups are untouched. Users manage old copies themselves; no claim of secure deletion.
 
 ## 11. Future validator contract (design only; do not implement in v0.2.0)
 
-v0.2.1 consumes a read-only scoped catalog lookup API. Verify exact working-document references, including datastore/table/column, typed calls, functions and file formats as supported. Resolve Query aliases against actual upstream scopes first; never look up an unqualified column globally. A local new declaration is not evidence of existing repository metadata. Do not interpret every string literal as an object reference. Unknown AST forms remain unsupported/unverified. Working definitions may be checked against the catalog but must not modify trust state.
+v0.2.1 consumes a read-only scoped catalog lookup API in HTML. It may resolve missing working-document schema or object metadata from uniquely matched approved catalog records, labeled with profile, provenance, age and coverage. Local explicit definitions are not silently overwritten. Conflicts or incomplete identity remain unresolved. This does not authorize new P1 edit patterns or change export restrictions. Verify exact working-document references, including datastore/table/column, typed calls, functions and file formats as supported. Resolve Query aliases against actual upstream scopes first; never look up an unqualified column globally. A local new declaration is not evidence of existing repository metadata. Do not interpret every string literal as an object reference. Unknown AST forms remain unsupported/unverified. Working definitions may be checked against the catalog but must not modify trust state.
 
 | Verdict | Meaning |
 | --- | --- |
@@ -198,14 +207,14 @@ v0.2.1 consumes a read-only scoped catalog lookup API. Verify exact working-docu
 | Unverified | Missing/partial/stale/withheld/unsupported metadata, unresolved identity, ambiguous scope or conflict prevents a conclusion; absence alone is not hallucination |
 | New object | A definition explicitly declared in the working XML, not registered as trusted; no approval inferred; still check its references and conflicts |
 
-Do not assume all missing tables or jobs are invalid. A fresh export may be partial, stale or from a different environment. Distinguish reference mismatch, catalog conflict, unsupported syntax, and local XML error. Do not auto-correct references. v0.2.2 adds diagnostics with actual current source ranges and context-aware autocomplete; v0.2.3 exports only explicitly selected, minimized and approved sanitized reference context, never automatic upload. No AI required to validate.
+Do not assume all missing tables or jobs are invalid. A fresh export may be partial, stale or from a different environment. Distinguish reference mismatch, catalog conflict, unsupported syntax, and local XML error. Do not auto-correct references. v0.2.2 adds where-used and object dependency analysis in HTML using recorded exact relationships, with direction, coverage and cycle handling; v0.2.3 exports only explicitly selected, minimized and approved sanitized reference context, never automatic upload. No AI required to validate.
 
 ## 12. Security and deployment
 
 - Preserve PRD NFR-01–12, existing export policy and native mapping gates. This catalog-only persistence exception does not authorize persisting working XML or relaxing display/transfer restrictions.
 - All metadata may be confidential even without business rows. Only approved local processing/retention; sanitize fixtures for personal development. Do not embed catalog records or corporate XML in the HTML, VSIX, repository, test fixtures, documentation, screenshots, logs or prompts. No telemetry, network, dynamic download, SAP connection, SQL execution or untrusted command handling.
-- Keep existing CSP, bundled assets, constrained resource roots and host/Webview message validation. Validate every input both before review and before commit; no unrestricted IO or arbitrary commands from the Webview. No implicit source-path opening or output XML mutation. Keep file URI and editor source-range state only for currently open preview as before.
-- Build/package on the personal development machine with existing Node/npm and VSIX tooling. Corporate laptop uses VS Code's extension host runtime; no separate Node/Python/npm/server/database. IT approval and actual installed VS Code version compatibility remain required. No Marketplace publication needed. Preserve existing browser build without importing Node/VS Code filesystem modules.
+- Keep existing HTML CSP, bundled assets and safe text rendering. Validate every XML/JSON input before review and before commit. Only user-selected File objects and explicit Blob downloads; no implicit source-path opening, arbitrary filesystem access or output XML mutation. Existing VS Code CSP/message validation and source-range behavior remain unchanged.
+- Build on approved development machine with existing Node/npm and Vite. Deliver one self-contained HTML file; no separate Node/Python/npm/server/database, internet or VS Code needed on the end-user machine. Test approved Chrome/Edge via file:// with networking disabled, including selection/download/reopen. Corporate approval and managed browser policy remain required. No new VSIX, Marketplace publication or Node/VS Code filesystem modules in HTML.
 
 ## 13. Reference evidence and tests
 
@@ -224,36 +233,50 @@ LIST_DF contains no top-level Workflow definitions; references must not create t
 
 | ID | Acceptance test |
 | --- | --- |
-| MC-01 | Open an approved local workspace, create/select profile, open Catalog; no silent global fallback or auto-import. |
-| MC-02 | Select one/multiple XMLs and an approved folder candidate list; cancel leaves catalog unchanged; bounded parsing with understandable errors. |
-| MC-03 | Explicit approval review is required before persistence. Opening/editing a generated XML in normal preview never alters the catalog. |
-| MC-04 | Extract supported actual definitions and qualified table schemas; count direct objects separately from references. Show unavailable/withheld/unsupported items accurately. |
-| MC-05 | Browse Project/Job/Workflow/Data Flow/Datastore/Table/file-format/function records and their available meaningful details; exact recorded relationships, no fabricated hierarchy. |
-| MC-06 | Search object/column names, filter kind and profile, follow exact dependencies across imported files; ambiguous/unresolved refs stay visible. |
-| MC-07 | Identical reimport does not duplicate active definitions; changed/partial/conflicting imports require review, no silent replace/delete or invented merged schema. |
-| MC-08 | Same table name in distinct owners/datastores and same objects in separate profiles remain separate; unknown/withheld key cannot authorize an ambiguous match. |
-| MC-09 | Restart VS Code; metadata, safe provenance, coverage and conflict state persist; current preview source ranges and raw XML do not. |
-| MC-10 | Reject malformed XML/DTD, malicious messages, bad JSON schemas, oversized input and unsupported versions; no secret or raw document in snapshot/temp/backup/log/build. |
-| MC-11 | Simulate interrupted write, disk failure, corrupted snapshot, stale review and concurrent writer; preserve last valid state or explicit recovery, never silently reset. |
-| MC-12 | Export approved metadata-only backup, restore with review/attestation, and verify exact active records and indexes. Bad backup causes no mutation. |
-| MC-13 | Remove definition and clear selected profile with confirmation; dependent references become unresolved, other profiles/source files remain untouched; no stale recovery restores removed data. |
-| MC-14 | Verify existing standalone file:// build and v0.1.4 read-only linked preview, two-way source navigation, unsaved-change handling and P1 export restrictions are unchanged. |
-| MC-15 | Record large-export counts/timings and memory behavior; UI remains usable, import can be cancelled, no silent truncation. |
-| MC-16 | Run existing and new tests/typecheck/build; F5 Extension Development Host and offline VSIX install/restart smoke test on supported Desktop VS Code. Report any environment gates not exercised. |
+| MC-01 | Open existing standalone HTML via file://; switch to Metadata Catalog; create a profile or explicitly open a JSON; no automatic file access or registration. |
+| MC-02 | Select one/multiple XMLs; optional folder mode only if supported, with multi-file fallback. Preview selected sources, bound input, cancel without changing catalog. |
+| MC-03 | Explicit approved-source and retention attestation before in-memory commit. Normal XML viewer/editing never alters trusted metadata. |
+| MC-04 | Extract actual supported definitions and qualified ordered table schemas into normalized JSON-safe records; distinguish definitions, references and withheld/unsupported data. |
+| MC-05 | Browse meaningful contents of Project/Job/Workflow/Data Flow/Datastore/Table/file-format/function records. Reconstruct supported flow nodes/edges and Query inspectors read-only from JSON without original XML; no guessed graph or fields. |
+| MC-06 | Search objects/columns, filter kind and selected profile, follow exact cross-import catalog dependencies. Ambiguous/unresolved references visible; no working-XML rebinding yet. |
+| MC-07 | Identical reimport does not duplicate active definitions. Changed/partial/conflicting records require review; no silent replace/delete or invented merged schemas. |
+| MC-08 | Distinct owners/datastores and separate environment/repository profiles stay isolated. Unknown/withheld identity cannot authorize ambiguous matches. |
+| MC-09 | Save Catalog As JSON, close/reopen HTML and explicitly load saved JSON, including from a new HTML location. Restore same normalized records, provenance, coverage and conflicts; no raw XML or working edit state. |
+| MC-10 | Reject malformed XML/DTD, unsafe JSON fields/keys, incompatible schema versions, corrupted or oversized files. No secret markers or raw XML in JSON/backup/log/build; no network. |
+| MC-11 | Cancel import/merge, simulate stale review, serialization/validation failure and blocked/cancelled download. Active state and previous saved files stay intact; no false disk-save confirmation. Warn on unexported changes before profile/file replacement and best-effort close. Explicit reopen verifies persistence. |
+| MC-12 | Export approved metadata-only backup, restore/merge with attestation and profile/conflict review. Validate exact records/indexes; bad backup leaves current state unchanged. |
+| MC-13 | Confirm remove/clear, recompute unresolved references, export new revision and reopen it to verify removal. Other profiles, previous downloads and all source XML untouched; clearly explain old backups remain. |
+| MC-14 | Existing offline XML viewer, graph, inspectors, experimental mapping edit and P1 export restrictions remain unchanged. Shared-core regression checks for v0.1.4 linked preview where available; no new extension features. |
+| MC-15 | Record actual large-export import, JSON export/open, search and graph timings/memory; UI remains usable, bounded import cancellation between phases, no silent truncation. |
+| MC-16 | Run current and new tests/typecheck/build; actual Chrome/Edge file:// network-disabled smoke test for XML import, catalog JSON save/reopen, visualization and legacy mapping export policy. Record managed-browser or extension regression gates not exercised. Deliver single-file HTML, not new VSIX. |
 
-Synthetic negative fixtures: duplicate names across kinds/flows/profiles, same-named physical tables across owners/datastores, withheld database discriminator, reference-only workflow, conflicting snapshots, partial vs complete column sets, malicious credential-like attributes/free text, malformed XML, DTD, escaped text/Unicode, corrupted JSON, unsupported schema version, traversal/symlink attempts, invalid message payload, interrupted writes and repeated import. Check actual stored bytes (including temp/recovery/backup) for fixture secret markers. Verify no network and no source file modification. Do not claim support for an unknown construct just because it is counted.
+Synthetic negative fixtures: duplicate names across kinds/flows/profiles, same-name physical tables across owners/datastores, withheld database discriminator, reference-only workflow, conflicting revisions, partial versus complete columns, malicious credential-like attributes/free text, malformed XML, DTD, escaped text/Unicode, corrupt JSON, incompatible schema, unknown fields, prototype pollution, stale review, repeated imports and failed downloads. Verify serialized bytes for fixture secret markers, no network and no source file mutation. Verify graph edge identities as well as counts. Do not claim support from inventory counts alone.
 
-Performance target is practical responsiveness, not a speculative benchmark. Test the 2.5 MB datastore and 13 MB dataflow exports on an approved machine; record elapsed import, restart load, search and memory. Propose initial search target under 200 ms for these indexed fixtures, subject to measurement. Show import progress, bounded batch/cancellation and paging/lazy rendering. Profile before adding workers or dependencies.
+Test the approximately 2.5 MB datastore and 13 MB dataflow exports using authorized copies on an approved machine. Record import, JSON size, save/reopen load, search, graph render and memory; proposed search target under 200 ms for indexed fixtures, subject to measurement. Use bounded batches, progress/cancel between files or phases, lazy/paged lists and active-flow rendering. A synchronous parser cannot be interrupted mid-call; do not promise that behavior. Profile before adding workers or dependencies. No benchmarks or managed-browser acceptance are claimed by these documents.
 
 ## 15. Implementation sequence and handoff
 
-Internal checkpoints for a single v0.2.0 delivery:
+Internal checkpoints for one v0.2.0 HTML delivery:
 
-1. **Foundation:** inspect current source and tests; typed catalog model, safe extractor, scoped IDs, coverage, lookup and synthetic fixtures.
-2. **Storage and trust:** workspace profiles, versioned JSON, transactional recovery, import approval/diff and host bridge; tests for persistence, isolation, conflicts and security.
-3. **Usable UI:** Catalog view, multi-file/folder import review, meaningful inspectors, search, dependency navigation, backup/restore and removal.
-4. **Release:** complete MC-01–16, regression tests for HTML and linked preview, package inspected offline VSIX, run actual host tests where available, record limitations and update documentation.
+1. **Foundation:** inspect actual repository, reuse parser/resolver and working canvas; typed normalized catalog records, safe extractor, scoped IDs/coverage and synthetic fixtures. Verify graph data can be rendered without DOM pointers.
+2. **Import and trust:** bounded browser file selection, candidate extraction, profile isolation, schema validation, conflict review and transactional in-memory updates; portable JSON serialization/load and backup/restore tests.
+3. **Usable UI:** Metadata Catalog mode, new/open/save JSON, import review, real searchable definitions, read-only catalog graphs/inspectors, exact dependency navigation, revision/export status, warnings, remove and clear. Keep current XML tabs/edits separate.
+4. **Release:** complete MC-01–16, test actual single-file HTML via file:// offline with downloads and reopen, run existing viewer/editor and shared-core regression tests, inspect build and document known coverage/security/performance limitations.
 
-Do not stop at checkpoint 1. Use existing source and build tooling; do not patch compiled HTML or create a new project. Suggested commands depend on the actual repo; use its existing test/typecheck/build/VSIX scripts. Deliver updated source, updated private `bods-explorer-0.2.0.vsix` (actual package name according to manifest), build/install instructions, tests actually executed and results, supported metadata types, known coverage limits, security/storage design and remaining environment blockers. Mark v0.2.0 complete only when acceptance evidence supports it. Preserve original P0/P1 native and corporate deployment gates.
+Do not stop at checkpoint 1. Use existing source repository and build tooling; do not patch compiled HTML, create a separate application, implement future roadmap features or rebuild the extension. Use actual repo scripts for tests/typecheck/build. Deliver source changes, updated standalone single-file `BODS_Explorer.html` (or actual existing output filename), usage instructions, tests actually executed/results, supported metadata types, known coverage limits, security/storage design and remaining deployment blockers. Keep current P0/P1 and native validation gates. Mark implementation complete only when acceptance evidence supports it.
 
-**Definition of done:** I can register approved existing BODS metadata, close and reopen VS Code, browse/search actual registered definitions and inspect relationships from multiple exports, review a conflicting import, and safely back up/remove records. Opening AI-generated XML does not contaminate trusted metadata. Everything works locally, without a database or extra runtime. Full hallucination/reference validation is the next milestone, not a claim made by the catalog alone.
+**Definition of done:** I can open the existing offline HTML, create/open an approved catalog, import one or several existing BODS XML exports, review and register metadata, save JSON, close the application and reopen that JSON in a later session. I can inspect actual supported object definitions, graphs, Query mappings and cross-import references without the original XML, search and handle conflicts, and save a revised snapshot or backup. Opening a generated XML for ordinary preview never contaminates trusted metadata. No extra runtime, database, server, extension or AI required. The VS Code linked preview and existing XML viewer/editor remain intact. Validation of working XML is the next milestone, not a claim made by the catalog alone.
+
+## v0.2.0 implementation and acceptance
+
+The implementation uses schema version 1 and opaque profile and source IDs. Each JSON snapshot carries approved logical names, provenance, coverage, and fingerprints of normalized definitions. Explicit database discriminators are withheld. Ambiguous physical identities and unresolved conflicts block dependency links. The importer retains verified direct column mappings, simple column-to-column predicates, and direct sort expressions. Literals, wrapper functions and other free-form expressions are withheld. Project job reference occurrences are shown with unavailable identity until an approved export establishes the attribute semantics. Excel formats and other unfamiliar definitions are listed as unsupported.
+
+| Acceptance | Evidence |
+| --- | --- |
+| MC-01–03 | Bundled UI test created an isolated profile, selected multiple synthetic XML files, cancelled import and review, and required attestation. A file opened in XML Explorer stayed separate. Live file selection remains pending. |
+| MC-04–08 | Automated tests checked typed extraction, schemas, direct mapping and condition retention, JSON-only canvases, scoped search, exact references, duplicate handling, conflicting revisions, and profile isolation. The authorized primary reference retained 56 nodes and all 48 scoped edges after JSON reopen. |
+| MC-09–10 | Bundled offline tests downloaded a Blob and reopened its bytes in a fresh jsdom instance at a different HTML location. Tests rejected malformed XML, DTD, unsafe JSON keys, unsupported versions, oversized XML, corrupt fingerprints, and invalid graph references. Live browser downloads remain pending. |
+| MC-11–13 | Tests exercised stale review rejection, cancellation, failed download, unsaved warnings, backup approval and merge, removal, clear, and revalidation. A download request leaves the disk save unverified. |
+| MC-14 | Existing XML parser, graph, mapping and export regression tests passed. The standalone branch contains no tracked extension source, so this milestone did not rerun the linked preview. |
+| MC-15 | The synthetic 13.16 MB fixture covered 730 tables with 42 fields each and 231 three-node Data Flows. XML size includes an inert padding comment. In one Node/jsdom run, extraction took 9.18 s, review and commit 1.29 s, JSON validation and export 1.25 s, reopen 0.65 s, search 7 ms after a 48 ms index build, and diagram layout 2 ms. The JSON measured 5.03 MB. Heap use at the final sample was 211 MiB above the starting sample. These are development measurements and do not measure browser paint or peak memory. The two large named reference exports were unavailable. |
+| MC-16 | Typecheck, automated tests and the single-file build passed. Installed Chrome and Edge started but exited during GPU-process initialization before loading the test page. The actual network-disabled browser and managed-environment checks remain pending. |

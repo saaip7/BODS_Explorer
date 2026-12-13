@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 
@@ -57,7 +57,7 @@ function debuggingPipe(browser, onEvent) {
   };
 }
 
-test('standalone HTML opens a user-selected XML offline in Chromium', { timeout: 60_000 }, async (t) => {
+test('standalone HTML, XML editing and portable catalog work offline in Chromium', { timeout: 90_000 }, async (t) => {
   assert.deepEqual(await readdir(dist), ['index.html']);
   const html = await readFile(htmlUrl, 'utf8');
   assert.match(html, /Content-Security-Policy/);
@@ -109,9 +109,9 @@ test('standalone HTML opens a user-selected XML offline in Chromium', { timeout:
       const { data } = await page('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(profileDirectory, name), Buffer.from(data, 'base64'));
     };
-    const setInput = async (files) => {
+    const setInput = async (files, selector = 'input[type=file]') => {
       const { root } = await page('DOM.getDocument');
-      const { nodeId } = await page('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file]' });
+      const { nodeId } = await page('DOM.querySelector', { nodeId: root.nodeId, selector });
       await page('DOM.setFileInputFiles', { nodeId, files });
     };
 
@@ -228,8 +228,65 @@ test('standalone HTML opens a user-selected XML offline in Chromium', { timeout:
     assert.deepEqual(await evaluate('indexedDB.databases()'), []);
     await page('Page.reload');
     await waitFor('document.querySelector("main h2")?.textContent === "Open a BODS XML export"');
+
+    await clickButton('Metadata Catalog');
+    await clickButton('New Catalog');
+    const setValue = (selector, value) => evaluate(`(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitFor('!!document.querySelector(".catalog-dialog[open]")');
+    await setValue('.catalog-dialog input:not([type=checkbox])', 'Synthetic DEV');
+    await evaluate('document.querySelector(".catalog-attest input").click()');
+    await clickButton('Create Catalog');
+    await waitFor('document.querySelector(".catalog-status").textContent.includes("Synthetic DEV")');
+    await setInput([fixture('reference-only'), fixture('calls')], '[aria-label="Select approved XML files"]');
+    await waitFor('document.querySelector(".catalog-dialog")?.textContent.includes("calls.xml")');
+    await evaluate('document.querySelector(".catalog-attest input").click()');
+    await clickButton('Approve Selected Changes');
+    await waitFor('document.querySelector(".catalog-status").textContent.includes("Revision 1")');
+    await setValue('.catalog-list input', 'DF_CATALOG');
+    await evaluate('[...document.querySelectorAll(".catalog-results button")].find(button => button.querySelector("strong").textContent === "DF_CATALOG").click()');
+    await waitFor('document.querySelectorAll(".catalog-object .canvas [data-edge]").length === 2');
+    assert.equal(await evaluate('window.isSecureContext && !!crypto.subtle'), true);
+    await clickButton('Save Catalog As JSON');
+    const downloadedCatalog = async () => (await readdir(profile)).find(name => /^BODS_Catalog_.*_r1\.json$/.test(name));
+    for (let i = 0; i < 100 && !await downloadedCatalog(); i++) await delay(100);
+    const filename = await downloadedCatalog();
+    assert.ok(filename, 'Actual catalog Blob download completed');
+    const catalogFile = join(profile, filename);
+    const contents = await readFile(catalogFile, 'utf8');
+    assert.doesNotMatch(contents, /<DataIntegratorExport|WITHHELD_PASSWORD/);
+    const newHtml = join(profile, 'BODS_Explorer.html');
+    await writeFile(newHtml, html);
+    const relocated = pathToFileURL(newHtml).href;
+    // A fresh page has no in-memory profile. The source XML stays unopened there.
+    const fresh = await send('Target.createTarget', { url: 'about:blank' });
+    const freshSession = await send('Target.attachToTarget', { targetId: fresh.targetId, flatten: true });
+    const newPage = (method, params) => send(method, params, freshSession.sessionId);
+    await newPage('Network.enable');
+    await newPage('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+    await newPage('Page.navigate', { url: relocated });
+    const freshEval = async expression => (await newPage('Runtime.evaluate', { expression, returnByValue: true, userGesture: true })).result.value;
+    const freshWait = async expression => {
+      for (let i = 0; i < 100; i++) { if (await freshEval(expression)) return; await delay(50); }
+      assert.fail(`Relocated offline HTML did not satisfy ${expression}`);
+    };
+    await freshWait('!!document.querySelector(".product-modes") && !navigator.onLine');
+    await freshEval('document.querySelector(".product-modes button:nth-child(2)").click()');
+    await freshWait('document.querySelector(".catalog-status").textContent.includes("No catalog open")');
+    const { root } = await newPage('DOM.getDocument');
+    const { nodeId } = await newPage('DOM.querySelector', { nodeId: root.nodeId, selector: '[aria-label="Select catalog JSON"]' });
+    await newPage('DOM.setFileInputFiles', { nodeId, files: [catalogFile] });
+    await freshWait('!!document.querySelector(".catalog-dialog[open]")');
+    await freshEval('document.querySelector(".catalog-attest input").click()');
+    await freshEval('document.querySelector(".catalog-dialog .primary").click()');
+    await freshWait('document.querySelector(".catalog-status").textContent.includes("Reopened snapshot")');
+    await freshEval('[...document.querySelectorAll(".catalog-results button")].find(button => button.querySelector("strong").textContent === "DF_CATALOG").click()');
+    await freshWait('document.querySelectorAll(".catalog-object .canvas [data-edge]").length === 2');
     assert.ok(requests.length > 0);
-    assert.ok(requests.every((url) => url === htmlUrl.href), 'The page requested only the standalone HTML');
+    assert.ok(requests.every((url) => url === htmlUrl.href || url === relocated), 'The pages requested only the standalone HTML');
     assert.deepEqual(failures, []);
     t.diagnostic(`${product}, file://, offline, no additional page requests`);
   } finally {

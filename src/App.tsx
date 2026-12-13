@@ -6,6 +6,7 @@ import type { Workspace } from './bods/types.ts';
 import { openMappingEditor } from './bods/editor.ts';
 import { MappingSession, ReviewChanges, useMappingSession } from './components/MappingEditor.tsx';
 import { Viewer } from './components/Viewer.tsx';
+import { Catalog } from './catalog/Catalog.tsx';
 
 interface OpenFile {
   filename: string;
@@ -19,6 +20,7 @@ function visibleFilename(name: string): string {
 }
 
 export function App() {
+  const [mode, setMode] = useState<'xml' | 'catalog'>('xml');
   const [opened, setOpened] = useState<OpenFile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -71,9 +73,9 @@ export function App() {
     <header className="topbar">
       <div className="brand">
         <span className="brand-icon"><FileCode2 size={20} aria-hidden="true" /></span>
-        <h1>BODS Explorer</h1><span className="version">v0.1.3</span>
+        <h1>BODS Explorer</h1><span className="version">v0.2.0</span>
       </div>
-      <div className="toolbar">
+      <div className="toolbar" hidden={mode !== 'xml'}>
         <input type="file" accept=".xml,application/xml,text/xml" aria-label="Select local XML" ref={inputRef} onChange={openFile} hidden />
         {loading && <span className="version" role="status">Opening XML…</span>}
         {opened && <>
@@ -90,6 +92,11 @@ export function App() {
         <button type="button" className="button primary" onClick={pickFile}><FolderOpen size={17} aria-hidden="true" /> Open XML</button>
       </div>
     </header>
+    <nav className="workspace-tools product-modes" aria-label="Workspace mode">
+      <button className="tool-button" aria-pressed={mode === 'xml'} onClick={() => setMode('xml')}>XML Explorer</button>
+      <button className="tool-button" aria-pressed={mode === 'catalog'} onClick={() => setMode('catalog')}>Metadata Catalog</button>
+    </nav>
+    <div className="product-workspace" hidden={mode !== 'xml'}>
     {error && <div role="alert" className="load-error"><AlertTriangle size={18} aria-hidden="true" /><div>{error}{opened && <span> The previous file is still open.</span>}</div></div>}
     {opened ? <Viewer key={opened.revision} filename={opened.filename} model={session.preview ?? opened.workspace.model} /> : (
       <main className="start-view" aria-busy={loading}>
@@ -102,5 +109,7 @@ export function App() {
       </main>
     )}
     {review && opened && <ReviewChanges filename={opened.filename} close={() => setReview(false)} />}
+    </div>
+    <div className="product-workspace" hidden={mode !== 'catalog'}><MappingSession.Provider value={null}><Catalog /></MappingSession.Provider></div>
   </div></MappingSession.Provider>;
 }
