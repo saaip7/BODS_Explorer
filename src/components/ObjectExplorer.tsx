@@ -11,6 +11,7 @@ export interface Selection {
   type: string;
   definitionId?: string;
   itemId?: string;
+  callId?: string;
   canOpen?: boolean;
   detail?: string;
 }
@@ -140,7 +141,7 @@ function StepRow({ step, parentKey, ancestors, tree }: {
       if (outcome.status === 'resolved') {
         const target = tree.model.definitionsById.get(outcome.targetId)!;
         if (!ancestors.includes(target.id)) {
-          const entry = { key, label: target.label, type, definitionId: target.id, canOpen: true };
+          const entry = { key, label: target.label, type, definitionId: target.id, callId: step.id, canOpen: true };
           return <DefinitionRow definition={target} ancestors={[...ancestors, target.id]} entry={entry} tree={tree} />;
         }
         const notice = callStatusText.cycle;

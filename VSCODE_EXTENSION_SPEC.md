@@ -1,6 +1,6 @@
 # BODS Explorer v0.1.4 — VS Code extension
 
-Status: implementation brief; not an implemented or tested VSIX.
+Status: v0.1.4 packaged and installed by the VS Code Desktop 1.150.0 CLI in an isolated profile. The compiled host and Webview passed simulated API testing. Live Development Host activation is pending because Windows blocked Electron sandbox access to the installed application. The offline package used the ZIP fallback after npm registry access failed.
 Baseline: existing standalone v0.1.3 (index(2).html). Implement in the existing TypeScript source repository, not by patching the minified HTML. This brief supersedes older milestone stop instructions for this task only. Preserve standalone behavior and its editing safeguards.
 
 ## Product goal

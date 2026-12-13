@@ -1,9 +1,11 @@
+import { useSource } from '../source/navigation.tsx';
 import { AlertTriangle, ArrowLeft, ChevronRight, FileCode2, PanelLeft, PanelRight, Search, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { definitionLabels, nodeLabels } from '../bods/types.ts';
 import type { Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
 import { makeDiagram } from '../layout.ts';
 import { FlowCanvas } from './FlowCanvas.tsx';
+import type { CanvasView } from './FlowCanvas.tsx';
 import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from './Inspectors.tsx';
 import { useMappings } from './MappingEditor.tsx';
 import { ObjectExplorer } from './ObjectExplorer.tsx';
@@ -75,6 +77,10 @@ function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field
 
 export function Viewer({ filename, model }: { filename: string; model: ExplorerModel }) {
   const session = useMappings();
+  const source = useSource();
+  const compact = source && window.innerWidth < 960;
+  const cursor = source?.cursor;
+  const [views] = useState(() => source ? new Map<string, CanvasView>() : undefined);
   const index = useMemo(() => items(model), [model]);
   const first = model.definitions.find(({ kind }) => kind === 'job') ?? model.definitions.find(({ kind }) => kind === 'workflow')
     ?? model.definitions.find(({ kind }) => kind === 'dataflow') ?? model.definitions.find(({ kind }) => kind === 'datastore') ?? model.definitions[0];
@@ -82,8 +88,8 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
   const [active, setActive] = useState(first?.id ?? 'file');
   const [focused, setFocused] = useState<string>();
   const [treeKey, setTreeKey] = useState(first?.id ?? 'file');
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(!compact);
+  const [rightOpen, setRightOpen] = useState(!compact);
   const [leftWidth, setLeftWidth] = useState(244);
   const [rightWidth, setRightWidth] = useState(268);
   const openSequence = useRef(0);
@@ -102,7 +108,11 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
     setFocused(undefined);
   }
 
-  function open(id: string, field?: number, parent?: string) {
+  function open(id: string, field?: number, parent?: string, fromCursor = false) {
+    if (source && !fromCursor) {
+      const part = index.nodes.get(id)?.node.query ? 'Mapping' : 'Column';
+      source.reveal(field === undefined ? { id } : { id, field, part });
+    }
     if (id === 'file') { activate(id); return; }
     const from = parent ?? index.nodes.get(id)?.flow.id ?? (active !== id && active !== 'file' ? active : undefined);
     const revision = field === undefined ? undefined : ++openSequence.current;
@@ -116,6 +126,19 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
     activate(id);
   }
 
+  useLayoutEffect(() => {
+    if (!cursor) return;
+    const { id, field, part } = cursor;
+    const owner = source?.owner(id);
+    if (owner && !part) {
+      open(owner, undefined, undefined, true);
+      setFocused(id);
+      setTreeKey(owner + '/' + id);
+    } else {
+      open(id, field, owner, true);
+    }
+  }, [cursor]);
+
   function dismiss(id: string) {
     const position = tabs.findIndex((tab) => tab.id === id);
     const rest = tabs.filter((tab) => tab.id !== id);
@@ -124,14 +147,16 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
   }
 
   function selectTree(entry: Selection) {
+    const id = entry.callId ?? entry.itemId ?? entry.definitionId;
+    if (id) source?.reveal({ id });
     setTreeKey(entry.key);
-    setFocused(entry.itemId ?? entry.definitionId);
-    if (entry.definitionId) setRightOpen(true);
+    setFocused(source && entry.callId ? entry.callId : entry.itemId ?? entry.definitionId);
+    if (entry.definitionId && !compact) setRightOpen(true);
   }
 
   function openTree(entry: Selection) {
     if (entry.key === 'file') open('file');
-    else if (entry.canOpen && entry.definitionId) open(entry.itemId ?? entry.definitionId);
+    else if (entry.canOpen && entry.definitionId) open(entry.itemId ?? entry.definitionId, undefined, undefined, !!source && !!entry.callId);
   }
 
   const descriptor = describe(active);
@@ -153,10 +178,10 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
 
   return <>
     <div className="workspace-tools">
-      <button className="icon-button" aria-label={leftOpen ? 'Hide Object Explorer' : 'Show Object Explorer'} title="Toggle object explorer" onClick={() => setLeftOpen(!leftOpen)}><PanelLeft size={17} /></button>
+      <button className="icon-button" aria-label={leftOpen ? 'Hide Object Explorer' : 'Show Object Explorer'} title="Toggle object explorer" onClick={() => { setLeftOpen(!leftOpen); if (compact) setRightOpen(false); }}><PanelLeft size={17} /></button>
       <button className="file-link" onClick={() => open('file')}><FileCode2 size={15} />{filename}</button>
       <SearchBox hits={index.hits} open={open} />
-      <button className="icon-button inspector-toggle" aria-label={rightOpen ? 'Hide Inspector' : 'Show Inspector'} title="Toggle inspector" onClick={() => setRightOpen(!rightOpen)}><PanelRight size={17} /></button>
+      <button className="icon-button inspector-toggle" aria-label={rightOpen ? 'Hide Inspector' : 'Show Inspector'} title="Toggle inspector" onClick={() => { setRightOpen(!rightOpen); if (compact) setLeftOpen(false); }}><PanelRight size={17} /></button>
     </div>
     <div className="viewer-grid" style={{ gridTemplateColumns: `${leftOpen ? `minmax(0, min(${leftWidth}px, 34vw)) 5px ` : ''}minmax(0, 1fr)${rightOpen ? ` 5px minmax(0, min(${rightWidth}px, 34vw))` : ''}` }}>
       {leftOpen && <>
@@ -170,7 +195,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         <nav className="tabs" aria-label="Open objects">
           <button className="tab-file" aria-current={active === 'file' ? 'page' : undefined} onClick={() => activate('file')} title="XML export"><FileCode2 size={16} /><span className="visually-hidden">XML export</span></button>
           {tabs.map(({ id }) => <div className="object-tab" key={id} data-active={id === active}>
-            <button aria-current={id === active ? 'page' : undefined} onClick={() => activate(id)}>{describe(id).label}{session?.changes.some(c => c.query === id) && ' · modified'}</button>
+            <button aria-current={id === active ? 'page' : undefined} onClick={() => { activate(id); source?.reveal({ id }); }}>{describe(id).label}{session?.changes.some(c => c.query === id) && ' · modified'}</button>
             <button className="tab-close" aria-label={`Close tab ${describe(id).label}`} onClick={() => dismiss(id)}><X size={14} /></button>
           </div>)}
         </nav>
@@ -186,8 +211,12 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
             {nodeView?.node.query && <span>{nodeView.node.query.fields.length} output fields</span>}
           </div>
         </header>
-        {diagram && <FlowCanvas key={active} diagram={diagram} selectedId={focused} select={(id) => { setFocused(id); setRightOpen(true); }}
-          open={(id) => open(id, undefined, active)} />}
+        {diagram && <FlowCanvas key={active} diagram={diagram} views={views} flowId={active} selectedId={focused} select={(id) => {
+          source?.reveal({ id });
+          setFocused(id);
+          if (!compact) setRightOpen(true);
+        }}
+          open={(id) => open(id, undefined, active, !!source && definitionGraph?.kind !== 'dataflow')} />}
         {nodeView?.node.query && <QueryInspector key={`${active}/${currentTab?.revision ?? 0}`} node={nodeView.node}
           flow={nodeView.flow} definitions={model.definitionsById} initialField={currentTab?.field} open={(id) => open(id)} />}
         {nodeView && !nodeView.node.query && <div className="detail-content detail-scroll"><NodeInspector node={nodeView.node} definitions={model.definitionsById} open={(id) => open(id)} /></div>}

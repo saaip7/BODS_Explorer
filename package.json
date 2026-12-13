@@ -11,6 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.mjs",
     "build": "vite build && node scripts/standalone.mjs",
+    "build:extension": "node scripts/extension.mjs",
+    "package:extension": "npm run build:extension && node scripts/package-extension.mjs",
+    "test:extension": "node --test tests/extension/bridge.test.mjs",
     "test:offline": "node --test tests/offline/standalone.test.mjs",
     "test:browser": "node --test tests/offline/smoke.test.mjs"
   },

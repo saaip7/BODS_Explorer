@@ -49,9 +49,10 @@ function version(value: string | null): string | null {
 }
 
 type CallIndex = Map<CallableKind, Map<string, string[]>>;
+type RecordStep = (element: Element, id: string) => void;
 
 function readSteps(
-  element: Element, definitionId: string, callIndex: CallIndex, calls: CallStep[], report: Report,
+  element: Element, definitionId: string, callIndex: CallIndex, calls: CallStep[], report: Report, record?: RecordStep,
 ): readonly Step[] {
   const steps: Step[] = [];
   const blocks = [{ owner: element, steps }];
@@ -62,6 +63,7 @@ function readSteps(
       const blockId = `${definitionId}-block-${++blockOrdinal}`;
       for (const step of container.children) {
         const id = `${definitionId}-step-${++ordinal}`;
+        record?.(step, id);
         switch (tag(step)) {
           case 'DICallStep': {
             const call = { ...readCall(step, id, definitionId, callIndex, report), block: blockId };
@@ -82,6 +84,7 @@ function readSteps(
             blocks.push({ owner: step, steps: trySteps });
             for (const [index, handler] of children(step, 'DICatch').entries()) {
               const catchSteps: Step[] = [];
+              record?.(handler, `${id}-catch-${index + 1}`);
               block.steps.push({ id: `${id}-catch-${index + 1}`, kind: 'catch', steps: catchSteps, tryId: id });
               blocks.push({ owner: handler, steps: catchSteps });
             }
@@ -149,7 +152,7 @@ function reportCycles(callsByOwner: ReadonlyMap<string, CallStep[]>, report: Rep
   }
 }
 
-export function parseWorkspace(originalBytes: Uint8Array): Workspace {
+export function parseWorkspace(originalBytes: Uint8Array, recordStep?: RecordStep): Workspace {
   const xml = decodeXml(originalBytes);
   if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) {
     throw new XmlInputError('XML_DECLARATION_PROHIBITED', 'This file contains a prohibited DTD or entity declaration. Open a BODS XML export without DTD or entity declarations.');
@@ -203,7 +206,7 @@ export function parseWorkspace(originalBytes: Uint8Array): Workspace {
   const definitions: Definition[] = rootEntries.map((entry) => {
     const { id, kind, label, element } = entry;
     const calls: CallStep[] = [];
-    const steps = kind === 'job' || kind === 'workflow' ? readSteps(element, id, callIndex, calls, report) : [];
+    const steps = kind === 'job' || kind === 'workflow' ? readSteps(element, id, callIndex, calls, report, recordStep) : [];
     if (calls.length) callsByOwner.set(id, calls);
     for (const { outcome } of calls) {
       if (outcome.status === 'resolved') referencedIds.add(outcome.targetId);

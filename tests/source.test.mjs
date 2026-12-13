@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { indexDocument } from '../src/source/index.ts';
+import { scanSource } from '../src/source/positions.ts';
+import { fromHost, fromPreview } from '../src/source/messages.ts';
+
+globalThis.DOMParser = new JSDOM().window.DOMParser;
+const sample = readFileSync(new URL('fixtures/reference-only.xml', import.meta.url), 'utf8');
+const body = sample.slice(sample.indexOf('<DIDataflow'), sample.indexOf('</DIDataflow>') + '</DIDataflow>'.length);
+
+test('UTF-16 structural ranges, comments, namespaces, CDATA, quoted > and empty tags', () => {
+  const xml = '<DataIntegratorExport xmlns:p="urn:t">\r\n<!-- <DIJob/> -->\r\n<DIJob\r\n name="𠮷 &amp; >"><p:x><![CDATA[<tag/>]]></p:x></DIJob>\r\n<DIWorkflow name="W"/></DataIntegratorExport>';
+  const index = indexDocument(xml, 'a', 3);
+  const job = index.destination(xml.indexOf('𠮷'));
+  const ref = index.range(job);
+  assert.equal(xml.slice(ref.start, ref.openEnd), '<DIJob\r\n name="𠮷 &amp; >">');
+  assert.equal(ref.end, xml.indexOf('</DIJob>') + 8);
+  assert.equal(index.destination(xml.indexOf('<DIJob/>')), undefined);
+  assert.equal(index.destination(ref.end), undefined);
+  assert.deepEqual(index.destination(xml.indexOf('<tag/>')), job);
+  assert.equal(index.destination(xml.indexOf('p:x')).id, job.id);
+  const workflow = index.range(index.destination(xml.indexOf('<DIWorkflow')));
+  assert.equal(xml.slice(workflow.start, workflow.end), '<DIWorkflow name="W"/>');
+  assert.equal(workflow.version, 3);
+  assert.equal(workflow.document, 'a');
+  assert.equal(workflow.ordinal, 1);
+  for (const bad of ['<!DOCTYPE test><test/>', '<a><b/></x>', '<a>', '<a/><b/>', '<a x="unterminated>']) {
+    assert.throws(() => scanSource(bad, 'a', 1));
+  }
+});
+
+test('same-named mappings are scoped to each flow and reindexed across edits and reordering', () => {
+  const extra = body.replace('DF_CATALOG', 'SECOND');
+  const xml = sample.replace(body, body + extra);
+  const index = indexDocument(xml, 'a', 1);
+  const projection = xml.indexOf('<DIExpression');
+  const target = index.destination(projection);
+  assert.deepEqual(index.destination(xml.indexOf('ui_mapping_text')), target);
+  assert.deepEqual(index.destination(xml.indexOf('DISPLAY_NAME')), target);
+  assert.equal(index.range(target).start, projection);
+  assert.equal(index.range({ ...target, part: 'Metadata' }).start, xml.indexOf('<DIAttribute name='));
+  const second = index.destination(xml.indexOf('DISPLAY_NAME', xml.indexOf('SECOND')));
+  assert.notEqual(second.id, target.id);
+  assert.equal(second.field, 0);
+  const changed = xml.replace(body + extra, '\n\n' + extra + body);
+  const next = indexDocument(changed, 'a', 4);
+  const restored = next.restore(index.identity(target));
+  assert.equal(next.range(restored).start, changed.indexOf('<DIExpression', changed.indexOf('<DIDataflow name="DF_CATALOG"')));
+  assert.equal(next.range(restored).version, 4);
+  assert.throws(() => indexDocument(xml.replace('</DIQuery>', ''), 'a', 2));
+  const mismatch = indexDocument(xml.replace('<DIProjection>', '<DIProjection><DIExpression/>'), 'a', 3);
+  assert.equal(mismatch.range(target), undefined);
+  assert.equal(mismatch.destination(xml.indexOf('DISPLAY_NAME')).field, undefined);
+});
+
+test('steps, nested catches, workflow calls, node instances, table columns and clauses map to their own elements', () => {
+  const index = indexDocument(sample, 'x', 1);
+  for (const tag of ['DIJob','DICallStep','DIDataflow','DIDatabaseTableSource','DIQuery','DIDatabaseTableTarget','DITable','DIColumn']) {
+    const start = sample.indexOf('<' + tag + (tag === 'DIQuery' ? '>' : ' '));
+    assert.ok(start >= 0);
+    assert.equal(index.range(index.destination(start)).start, start);
+  }
+  for (const [tag, part] of [['DIFrom','FROM'], ['DIWhere','WHERE'], ['DIOrderBys','ORDER BY']]) {
+    const offset = sample.indexOf('<' + tag + '>');
+    const dest = index.destination(offset);
+    assert.equal(dest.part, part);
+    assert.equal(index.range(dest).start, offset);
+    assert.equal(index.range({ id: dest.id, part }).start, offset);
+  }
+  const xml = '<DataIntegratorExport><DIWorkflow name="W"><DISteps><DITryStep><DISteps><DICallStep calledObjectType="Workflow" name="missing"/></DISteps><DICatch><DISteps><DIScript/></DISteps></DICatch></DITryStep></DISteps></DIWorkflow></DataIntegratorExport>';
+  const flow = indexDocument(xml, 'x', 2);
+  for (const tag of ['DIWorkflow','DITryStep','DICallStep','DICatch','DIScript']) {
+    const start = xml.indexOf('<' + tag);
+    assert.equal(flow.range(flow.destination(start)).start, start);
+  }
+  assert.equal(flow.model.definitions[0].steps[0].steps[0].outcome.status, 'missing');
+});
+
+test('bridge rejects malformed, foreign, out-of-bounds and stale messages', () => {
+  const reveal = { type: 'reveal', origin: 'preview', document: 'a', version: 3, id: 0 };
+  assert.ok(fromPreview(reveal, 'a', 3, 2));
+  for (const update of [{ origin: 'editor' }, { document: 'b' }, { version: 1 }, { id: 2 }, { id: -1 }, { id: 0.5 }, { type: 'execute' }]) {
+    assert.equal(fromPreview({ ...reveal, ...update }, 'a', 3, 2), false);
+  }
+  const select = { type: 'select', origin: 'editor', document: 'a', version: 3, offset: 1 };
+  assert.ok(fromHost(select, 'a', 3, 2));
+  for (const update of [{ version: 2 }, { document: 'b' }, { offset: -1 }, { offset: 3 }, { offset: '1' }]) {
+    assert.equal(fromHost({ ...select, ...update }, 'a', 3, 2), false);
+  }
+});
+
+test('GROUP BY UI metadata is navigable without guessing the group expression grammar', () => {
+  const unknown = sample.replace('<DISelect>', '<DISelect><CustomGroupingOption/>');
+  const fallback = indexDocument(unknown, 'doc', 1);
+  assert.equal(fallback.destination(unknown.indexOf('CustomGroupingOption')).part, 'SELECT');
+  const xml = sample.replace('<DISelect>', '<DIUIOptions><DIAttribute name="ui_group_by_text" value="ITEM.SHORT_NAME"/></DIUIOptions><DISelect>');
+  const index = indexDocument(xml, 'doc', 1);
+  const destination = index.destination(xml.indexOf('ui_group_by_text'));
+  assert.equal(destination.part, 'GROUP BY');
+  assert.equal(index.range(destination).tag, 'DIAttribute');
+  assert.equal(index.model.definitions[1].nodes[1].query.clauses['GROUP BY'].state, 'unsupported');
+});

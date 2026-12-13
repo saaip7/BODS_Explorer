@@ -7,7 +7,7 @@
 | Revision | 0.3 |
 | Status | Proposed development baseline; MVP scope agreed in discussion |
 | Initial target | SAP BusinessObjects Data Services 14.4 XML exports |
-| Delivery | Offline standalone HTML first; optional VS Code Desktop extension after MVP |
+| Delivery | Standalone HTML v0.1.3 and offline VS Code Desktop preview v0.1.4 |
 | Primary user | SAP BODS / ETL developer |
 | Implementation status | v0.1.3 includes experimental direct mapping corrections and Save As on eligible reference-only XML. Managed-browser, authorized reference and native SAP acceptance pending |
 
@@ -60,7 +60,7 @@ An ETL developer who understands BODS concepts and needs to review generated or 
 - Deliver one self-contained HTML file through an approved transfer/distribution process.
 - No backend, database, local server, SAP connection, login, cloud service, or AI API needed to use core features.
 - The release must work by opening the HTML file directly via `file://`, subject to managed browser policy and corporate software approval.
-- VS Code Desktop is already available on the corporate laptop. A privately packaged offline VS Code extension (`.vsix`) is a later deployment option, not an MVP requirement. Separate Node.js, npm or Python installation must not be required on the end-user laptop; confirm extension installation policy and supported VS Code version first.
+- VS Code Desktop is already available on the corporate laptop. The private offline VS Code extension (`.vsix`) is an optional deployment target for v0.1.4. Separate Node.js, npm or Python installation must not be required on the end-user laptop; confirm extension installation policy and supported VS Code version first.
 
 ## 4. Goals and non-goals
 
@@ -476,14 +476,16 @@ P1 is done separately when FR-15 through FR-20 pass for the advertised editing s
 
 | Order | Candidate release | Potential improvements | Prerequisite |
 | --- | --- | --- | --- |
-| 0 | 0.1.4 — Optional VS Code Desktop extension | Reuse the existing viewer in a bundled Webview; open selected BODS XML with a command or Open With; distribute a private `.vsix` for offline use | Stable MVP; approved extension/file transfer policy; supported VS Code version; verify offline installation and behavior |
+| 0 | 0.1.4 — Optional VS Code Desktop extension | Reuse the existing viewer in a bundled Webview; open the native XML editor's current document with Open Preview to the Side; distribute a private `.vsix` for offline use | Stable MVP; approved extension/file transfer policy; supported VS Code version; verify offline installation and behavior |
 | 1 | 0.2 — Inspector improvements | Open multiple XML files, resolve cross-file references, better search, more transform types, larger export performance, copy mapping tables | Stable P0 viewer; verified additional samples |
 | 2 | 0.3 — Mapping editor improvements | Additional functions, nested expressions, edit WHERE/joins, bulk field edits, undo/redo, richer static checks | Tested expression grammar and serializer; authorized BODS import tests |
 | 3 | 0.4 — Analysis | Semantic XML comparison, table dependencies, column lineage, impact analysis | Reliable identities and expression parsing; multiple-file support |
 | 4 | 0.5+ — Visual builder | Clone dataflows, create Query nodes, edit links, create jobs/workflows, generate XML from validated templates | Lossless editing proven across relevant object structures |
 | 5 | Future optional | JSON-driven generation, AI-assisted development outside corporate restrictions, desktop packaging if HTML is insufficient | Separate approval and requirements; no impact on offline core |
 
-The proposed 0.1.4 extension is a separate deployment experiment after the HTML MVP, not a replacement for it. Start read-only even if HTML P1 editing is available; do not transfer editing to VS Code until its explicit Save As, export policy and native validation gates are independently satisfied. Side-by-side raw XML (using VS Code’s own editor for authorized files), auto-refresh, Go to XML definition and native save/undo integration are optional later enhancements, not acceptance requirements for the first extension. The extension must preserve the same offline, no-telemetry, sensitive-metadata and non-destructive rules as HTML. It should not require a separate language runtime, local server or Marketplace access during use. If P1 is blocked by native testing, retain the HTML viewer; any decision to advance the read-only extension before P1 is an explicit scope decision.
+The approved v0.1.4 scope is defined by VSCODE_EXTENSION_SPEC.md. The read-only preview follows the linked local XML cursor, reveals visual selections in the source editor, and refreshes from unsaved changes. Invalid snapshots suspend navigation. VS Code owns XML editing, saving and undo. The standalone editor retains the v0.1.3 safeguards. Both hosts require local processing and zero telemetry.
+
+The VSIX was built and installed in an isolated VS Code Desktop 1.150.0 profile. Automated simulation passed. Live Extension Development Host acceptance and managed installation approval remain pending.
 
 Do not implement roadmap items during P0 or P1 unless an explicit scope change is agreed. Reassess each item based on practical user value and compatibility evidence. Native BODS execution and direct SAP/database connectivity remain outside the current product goal.
 
@@ -497,7 +499,7 @@ Do not implement roadmap items during P0 or P1 unless an explicit scope change i
 | XMLSerializer may normalize lexical formatting | Retain original bytes; compare semantic changes; block export if preservation fails |
 | Source tables can share names across schemas or flows | Resolve by qualified identity and local port scope |
 | Corporate policy may block local HTML or file transfers | Test through approved IT process before deployment; do not bypass controls |
-| Custom VSIX installation or execution may be restricted | Confirm corporate approval, installed VS Code version and extension policy before extension development/distribution; HTML remains primary |
+| Custom VSIX installation or execution may be restricted | Confirm corporate approval, installed VS Code version and extension policy before corporate distribution; HTML remains primary |
 | Reference sample includes internal metadata and may not be approved for personal use | Use sanitized/synthetic equivalents and exclude raw exports from repo/build |
 | No full SAP XML grammar or import test environment established in this PRD | Do not promise universal support or importability; add fixtures incrementally |
 | Exact native canvas coordinates not established | Use generated layout; repositioning is visual only |
@@ -510,7 +512,7 @@ No business mapping changes or schema corrections are requested by this PRD. Thi
 
 Complete the read-only viewer through milestone 0.1.2 in the existing project. Reuse the safe import and single-file build. Verify actual graph connections and Query mappings, plus datastore and table navigation, with synthetic fixtures and approved references. Verify the HTML offline in a managed browser before claiming release acceptance. Experimental direct-column replacement exercises FR-15–19 on eligible reference-only files. Release acceptance requires FR-20 native evidence.
 
-Do not scaffold or install VS Code extension tooling during the initial milestones. Reuse the existing XML engine and UI when the later extension milestone is approved.
+The v0.1.4 extension reuses the existing XML engine and UI. Follow VSCODE_EXTENSION_SPEC.md for its acceptance criteria.
 
 For subsequent development, maintain a small `BODS_XML_SPEC.md` containing verified parser patterns and fixture evidence, and a short `AGENTS.md` with scope and security constraints. These are companion documents to create as the implementation begins, not additional MVP features or prerequisites for discussing the product.
 

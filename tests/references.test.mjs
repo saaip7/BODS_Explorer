@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { parseWorkspace } from '../src/bods/parse.ts';
 import { openMappingEditor } from '../src/bods/editor.ts';
+import { indexDocument } from '../src/source/index.ts';
 
 globalThis.DOMParser = new JSDOM().window.DOMParser;
 const directory = process.env.BODS_REFERENCE_DIR;
@@ -57,6 +58,7 @@ for (const [file, expected] of [
     try { bytes = await readFile(join(directory, file)); }
     catch { throw new Error('The selected reference file could not be read.'); }
     const workspace = parseWorkspace(bytes);
+    const source = indexDocument(new TextDecoder().decode(bytes), 'local', 1);
     const editor = await openMappingEditor(workspace);
     assert.equal(editor.literals, false);
     const flows = workspace.model.definitions.filter(d => d.kind === 'dataflow');
@@ -75,6 +77,22 @@ for (const [file, expected] of [
     assert.deepEqual([definitions.job, definitions.workflow, flows.length, nodes.query, nodeCount,
       flows.reduce((count, flow) => count + flow.edges.length, 0), queryFields, definitions.table, definitions.fileFormat], expected);
     for (const flow of flows) {
+      const indexed = source.model.definitionsById.get(flow.id);
+      assert.ok(indexed && indexed.nodes.length === flow.nodes.length);
+      assert.deepEqual(indexed.edges, flow.edges);
+      for (const node of flow.nodes) {
+        const instance = source.range({ id: node.id });
+        assert.ok(instance && source.destination(instance.start)?.id === node.id);
+        if (!node.query) continue;
+        for (const [field] of node.query.fields.entries()) {
+          const destination = { id: node.id, field, part: 'Mapping' };
+          const projection = source.range(destination);
+          const ui = source.range({ ...destination, part: 'Metadata' });
+          assert.ok(projection?.tag === 'DIExpression' && ui?.tag === 'DIAttribute');
+          assert.deepEqual(source.destination(projection.start), destination);
+          assert.deepEqual(source.destination(ui.start), destination);
+        }
+      }
       for (const edge of flow.edges) {
         const source = flow.nodes.find(n => n.id === edge.source)?.outputs.find(p => p.id === edge.outputId);
         const input = flow.nodes.find(n => n.id === edge.target)?.inputs.find(p => p.id === edge.inputId);

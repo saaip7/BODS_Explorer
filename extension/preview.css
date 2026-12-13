@@ -1,0 +1,55 @@
+.preview {
+  --surface: var(--vscode-editor-background, white);
+  --chrome: var(--vscode-sideBar-background, #f4f6f9);
+  --ink: var(--vscode-foreground, #202d3a);
+  --line: var(--vscode-panel-border, #79848a);
+  --muted: var(--vscode-descriptionForeground, #526477);
+  --accent: var(--vscode-textLink-foreground, #225f7a);
+  --accent-soft: var(--vscode-list-hoverBackground, #e5f0f6);
+  font-family: var(--vscode-font-family, sans-serif);
+  background: var(--surface);
+  color: var(--ink);
+  color-scheme: light dark;
+}
+body { padding: 0; overflow: hidden; }
+.preview .explorer-panel, .preview .canvas { background: var(--surface); }
+.preview .inline-link, .preview .warning-list summary, .preview .tree-notice { color: var(--accent); }
+.preview .warning-list li { background: var(--chrome); color: var(--ink); }
+.preview .warning-list li small, .preview .warning-list li strong { color: var(--muted); }
+.preview tr:has(.field-select) { cursor: pointer; }
+.sync-controls, .sync-status { padding: 4px 10px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+.sync-controls { display: flex; gap: 12px; align-items: center; }
+.sync-controls label { display: flex; align-items: center; gap: 5px; }
+.sync-status { color: var(--vscode-editorWarning-foreground); }
+.preview .workspace-tools, .preview .status-bar, .preview .tabs, .preview .pane-heading,
+.preview .canvas-tools, .preview .clause-tabs, .preview .field-table th, .preview .input-schema summary,
+.preview .expression, .preview .canvas-note { background: var(--chrome); color: var(--ink); }
+.preview .canvas-surface { background-color: var(--vscode-editor-background); }
+.preview .object-header, .preview .object-tab, .preview .canvas-node, .preview .field-table td,
+.preview .search-box, .preview .search-results, .preview .search-box input, .preview .clause-tabs button[aria-pressed=true] {
+  color: var(--ink); background: var(--surface);
+}
+.preview .search-results button:hover, .preview .tree-row:hover, .preview .field-table tr:hover > * { background: var(--accent-soft); }
+.preview .object-tab[data-active=true], .preview .tree-row[aria-current=true], .preview [data-highlighted=true],
+.preview .field-table tr[data-selected] > *, .preview .canvas-node[aria-pressed=true] {
+  background: var(--vscode-list-inactiveSelectionBackground, #dbeafe);
+  color: var(--vscode-list-inactiveSelectionForeground, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.preview .canvas-node strong, .preview .node-copy small, .preview .field-select { color: inherit; }
+.preview .canvas-tools, .preview .workspace-tools { flex-wrap: wrap; }
+.preview .search-box { min-width: 120px; flex: 1; }
+.preview .canvas-tools button { white-space: nowrap; }
+.preview .file-link { max-width: 30%; }
+.preview .mapping-title { flex-wrap: wrap; }
+.preview .object-heading h2 { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  .preview .tree-scroll, .preview .inspector-scroll { max-height: 185px; }
+  .preview .canvas { min-height: 380px; }
+  .preview .schema-pair { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 500px) {
+  .preview .schema-pair { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .preview .query-workspace { min-height: 660px; }
+}

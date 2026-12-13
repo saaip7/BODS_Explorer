@@ -1,0 +1,52 @@
+{
+  "name": "bods-explorer",
+  "displayName": "BODS Explorer",
+  "version": "0.1.4",
+  "publisher": "bods-tools",
+  "description": "Inspect local SAP Data Services XML beside the native editor.",
+  "private": true,
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "categories": [
+    "Visualization"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "main": "./out/extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "bodsExplorer.openPreviewToSide",
+        "category": "BODS Explorer",
+        "title": "Open Preview to the Side",
+        "icon": "$(open-preview)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "bodsExplorer.openPreviewToSide",
+          "when": "resourceScheme == file && resourceLangId == xml",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "bodsExplorer.openPreviewToSide",
+          "when": "resourceScheme == file && resourceLangId == xml",
+          "group": "navigation"
+        }
+      ]
+    }
+  }
+}

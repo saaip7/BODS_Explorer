@@ -14,7 +14,7 @@ When requirements conflict, do not silently expand the scope or invent XML synta
 
 ## Current milestone and scope
 
-Maintain the v0.1.2 viewer as the foundation of **v0.1.3**. The user authorized experimental direct-column corrections and Save As on eligible reference-only XML before native acceptance. Keep literal replacements restricted to the reviewed synthetic trial. Treat v0.1.0 and v0.1.1 as internal checkpoints within that delivery. Check the actual repository and completed tests before claiming progress.
+The current branch delivers **v0.1.4** under `VSCODE_EXTENSION_SPEC.md`. Preserve the standalone v0.1.3 application and its editing safeguards. The user authorized experimental direct-column corrections and Save As on eligible reference-only XML before native acceptance. Keep literal replacements restricted to the reviewed synthetic trial. Treat v0.1.0 and v0.1.1 as internal checkpoints within that delivery. Check the actual repository and completed tests before claiming progress.
 
 | Version | Scope | Status at handoff |
 | --- | --- | --- |
@@ -22,9 +22,9 @@ Maintain the v0.1.2 viewer as the foundation of **v0.1.3**. The user authorized 
 | 0.1.1 | Job/Workflow and Dataflow graph, navigation, nodes/edges | Internal checkpoint |
 | 0.1.2 | Query, datastore, table and node inspectors, search and copy | First usable release, gated by acceptance |
 | 0.1.3 | Supported existing field mapping replacement, reset and Save As | Experimental direct mappings for reference-only XML. Native acceptance pending |
-| 0.1.4 | Optional offline VS Code Desktop viewer wrapper (`.vsix`) | Later, not MVP; requires separate approval and tests |
+| 0.1.4 | Offline read-only VS Code Desktop preview with bidirectional navigation | Implemented and packaged. Live Development Host acceptance pending |
 
-Do not start P1 until P0 is reliable. Do not implement future features unless explicitly requested: multiple-file workspace, advanced expression editor, topology editing, lineage, comparison, impact analysis, visual builder, AI integration, database access, desktop packaging, VS Code extension implementation or live data execution. Keep scope small. Read-only P0 is independently useful.
+Do not start P1 until P0 is reliable. Do not implement future features unless explicitly requested: multiple-file workspace, advanced expression editor, topology editing, lineage, comparison, impact analysis, visual builder, AI integration, database access, desktop packaging or live data execution. Keep scope small. Read-only P0 is independently useful.
 
 ## Stack and implementation conventions
 
@@ -32,7 +32,7 @@ Node.js LTS + npm during development; TypeScript strict, React, Vite, plain CSS,
 
 Production must work by opening a single local HTML file in an approved Edge/Chrome browser, without Node.js, npm, internet, AI, database, local server or SAP connection. No external assets, telemetry, runtime downloads or CDNs. Test `file://` offline from first milestone. Node.js development server is not the deployment solution. Do not bypass corporate restrictions.
 
-Keep XML parsing, resolution and reusable React canvas/inspectors independent of host file APIs. Use simple callbacks/functions for browser file open and Save As. The future VS Code Webview should reuse the same engine/UI, but do not build adapters for an unimplemented host, install `@vscode/vsce`, scaffold an extension, or alter MVP acceptance gates now. If the later extension milestone is approved, start read-only and use bundled assets, restrictive CSP, validated message handling, approved local file access and no telemetry or persistence; see ARCHITECTURE.md §11.1. Any editing integration must pass the same export and native validation gates. Corporate VSIX installation and target version compatibility remain unverified.
+Keep XML parsing, resolution and reusable React canvas/inspectors independent of host file APIs. Use simple callbacks/functions for browser file open and Save As. The approved VS Code Webview uses the shared engine/UI with bundled assets, restrictive CSP, validated versioned messages and local editor snapshots. Keep native XML editing in the text editor. See ARCHITECTURE.md §11.1 and VSCODE_EXTENSION_SPEC.md. Any editing integration must pass the same export and native validation gates. Corporate VSIX installation and target version compatibility remain unverified.
 
 ## XML implementation rules (mandatory)
 
@@ -63,6 +63,6 @@ Add unit tests for each supported tag/path, missing/duplicate references, source
 - If blocked by missing fixture or approved environment, implement supported portions and state missing evidence. Do not make unsupported controls appear functional. Do not claim future/background work.
 - At each handoff summarize changes, files, commands/tests actually run, results, known limitations, and next milestone. Distinguish observed facts, proposed choices and untested behavior.
 
-## First release task
+## Standalone viewer baseline
 
 Complete the read-only MVP through v0.1.2 and retain the existing safe parser and single-file deployment. Deliver connected canvases, usable inspectors, in-memory object tabs, a resizable explorer and inspector, and navigation, search and copy. Show approved logical datastore, table and owner names while protecting connection configuration and infrastructure values. Verify against synthetic fixtures and authorized reference exports, including datastore/table grouping. Collect the managed-browser acceptance result before declaring P0 release ready. Keep editing and future roadmap work separate.

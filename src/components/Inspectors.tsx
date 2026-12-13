@@ -1,7 +1,8 @@
+import { useSource } from '../source/navigation.tsx';
 import { fieldKey } from '../bods/editor.ts';
 import { MappingEditor, useMappings } from './MappingEditor.tsx';
 import { Copy, ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clauseNames, nodeLabels } from '../bods/types.ts';
 import type { ClauseName, Definition, Field, FlowNode, Property, SafeText, Step } from '../bods/types.ts';
 
@@ -11,13 +12,28 @@ export function fieldType(field: Field): string {
   return quantity === null ? type : `${type}(${quantity})`;
 }
 
-export function Fields({ fields, selected, select }: { fields: readonly Field[]; selected?: number; select?: (field: number) => void }) {
+export function Fields({ fields, selected, select, sourceId, queryColumns }: { sourceId?: string; queryColumns?: boolean; fields: readonly Field[]; selected?: number; select?: (field: number) => void }) {
+  const source = useSource();
+  const table = useRef<HTMLTableElement>(null);
+  const selection = source?.selected;
+  if (source && sourceId) {
+    const part = queryColumns ? 'Mapping' : 'Column';
+    if (selection?.id === sourceId && selection.field !== undefined) selected = selection.field;
+    select = field => source.reveal({ id: sourceId, part, field });
+  }
+  useEffect(() => {
+    if (source && selected !== undefined) table.current?.querySelector('tr[data-selected]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [source?.cursor, selected]);
   if (!fields.length) return <p className="muted">Column metadata is missing from this export.</p>;
   const variables = fields.some((field) => field.parameter);
-  return <div className="table-scroll"><table className="field-table">
+  return <div className="table-scroll"><table ref={table} className="field-table">
     <thead><tr><th scope="col">Column</th><th scope="col">Data type</th><th scope="col">{variables ? 'Scope' : 'Nullable'}</th><th scope="col">Key</th></tr></thead>
-    <tbody>{fields.map((field, index) => <tr key={index} data-selected={index === selected || undefined}>
-      <th scope="row">{select ? <button className="field-select" aria-pressed={index === selected} onClick={() => select(index)}>{field.name}</button> : field.name}</th>
+    <tbody>{fields.map((field, index) => <tr key={index} data-selected={index === selected || undefined}
+      onClick={source && select ? () => select(index) : undefined}>
+      <th scope="row">{select ? <button className="field-select" aria-pressed={index === selected} onClick={event => {
+        event.stopPropagation();
+        select(index);
+      }}>{field.name}</button> : field.name}</th>
       <td>{fieldType(field)}</td><td>{(variables ? field.parameter : field.nullable) ?? '—'}</td><td>{field.key ?? '—'}</td>
     </tr>)}</tbody>
   </table></div>;
@@ -77,6 +93,13 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
   const [active, setActive] = useState<'Mapping' | ClauseName | 'Properties'>('Mapping');
   const [fieldIndex, setFieldIndex] = useState(initialField ?? 0);
   const [copyStatus, setCopyStatus] = useState('');
+  const source = useSource();
+  const cursor = source?.cursor;
+  useLayoutEffect(() => {
+    if (cursor?.id !== node.id || !cursor.part) return;
+    setActive(cursor.part === 'Column' || cursor.part === 'Metadata' ? 'Mapping' : cursor.part);
+    if (cursor.field !== undefined) setFieldIndex(cursor.field);
+  }, [cursor, node.id]);
   const session = useMappings();
   const address = { flow: flow.id, query: node.id, index: fieldIndex };
   const editing = session?.drafts[fieldKey(address)] !== undefined;
@@ -99,7 +122,8 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
               <summary>{input.label}</summary>
               {source
                 ? <><button className="inline-link" onClick={() => open(source.id)}>{source.label} <ExternalLink size={12} /></button>
-                  <Fields fields={exposedFields(source, definitions)} select={editing ? i => {
+                  <Fields fields={exposedFields(source, definitions)}
+                    sourceId={source.fields.length ? source.id : source.metadata?.targetId} queryColumns={!!source.query} select={editing ? i => {
                     session?.draft(address, input.label + '.' + exposedFields(source, definitions)[i]!.name);
                   } : undefined} /></>
                 : <p className="muted">{input.status === 'ambiguous' ? 'Ambiguous upstream output.' : 'Upstream output is missing.'}</p>}
@@ -110,14 +134,17 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
       <section className="schema-pane" aria-label="Schema Out">
         <h3 className="pane-heading">Schema Out <span>{query.fields.length}</span></h3>
         <div className="schema-body">
-          <Fields fields={query.fields.map((f,i) => session?.changes.some(c => c.query === node.id && c.index === i) ? { ...f, name: f.name + ' · modified' } : f)} selected={fieldIndex} select={(index) => { setFieldIndex(index); setActive('Mapping'); setCopyStatus(''); }} />
+          <Fields fields={query.fields.map((f,i) => session?.changes.some(c => c.query === node.id && c.index === i) ? { ...f, name: f.name + ' · modified' } : f)} selected={fieldIndex} select={(index) => { setFieldIndex(index); setActive('Mapping'); setCopyStatus('');
+            source?.reveal({ id: node.id, field: index, part: 'Mapping' }); }} />
         </div>
       </section>
     </div>
     <section className="query-logic" aria-label="Query expressions">
       <div className="clause-tabs" aria-label="Query view">
         {(['Mapping', ...clauseNames, 'Properties'] as const).map((name) =>
-          <button key={name} aria-pressed={name === active} onClick={() => { setActive(name); setCopyStatus(''); }}>{name}</button>)}
+          <button key={name} aria-pressed={name === active} onClick={() => { setActive(name); setCopyStatus('');
+            if (name === 'Mapping') source?.reveal({ id: node.id, field: fieldIndex, part: name });
+            else if (name !== 'Properties') source?.reveal({ id: node.id, part: name }); }}>{name}</button>)}
       </div>
       <div className="logic-body">
         {active === 'Properties' && <Properties properties={node.properties} />}
@@ -128,7 +155,9 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
               catch { setCopyStatus('Clipboard unavailable. Select and copy the expression text.'); }
             }}><Copy size={14} /> Copy expression</button>}
           </div>
-          <MappingEditor key={fieldKey(address)} address={address} original={expression?.state === 'visible' ? expression.text : undefined} />
+          {source?.available({ id: node.id, field: fieldIndex, part: 'Metadata' }) &&
+            <button className="tool-button" onClick={() => source.reveal({ id: node.id, field: fieldIndex, part: 'Metadata' })}>Reveal UI mapping</button>}
+          {!source && <MappingEditor key={fieldKey(address)} address={address} original={expression?.state === 'visible' ? expression.text : undefined} />}
           {copyStatus && <p className="muted" role="status">{copyStatus}</p>}
           {!query.paired && <p className="callout">Schema and projection are shown independently. See SELECT for the original projection order.</p>}
           {mapping.inconsistent && <p className="callout">UI mapping and projection text disagree or contain duplicate UI entries.</p>}
@@ -140,7 +169,13 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
           {clause.state === 'absent' && <p className="muted">Not defined in XML.</p>}
           {clause.state === 'unsupported' && <p className="callout">This clause contains unsupported XML syntax.</p>}
           {clause.entries.length > 0 && <ol className="clause-entries">{clause.entries.map(({ text, direction }, index) =>
-            <li key={index}>{direction && <strong className="sort-direction">{direction}</strong>}<Output value={text} /></li>)}</ol>}
+            <li key={index} data-highlighted={source?.selected?.id === node.id && source.selected.part === active && source.selected.entry === index || undefined}>
+              {source && active !== 'Mapping' && active !== 'Properties' && (() => {
+                const dest = active === 'SELECT' ? { id: node.id, field: index, part: 'Mapping' as const }
+                  : { id: node.id, part: active, entry: index };
+                return source.available(dest) && <button className="tool-button" onClick={() => source.reveal(dest)}>Reveal in XML</button>;
+              })()}
+              {direction && <strong className="sort-direction">{direction}</strong>}<Output value={text} /></li>)}</ol>}
           {active === 'FROM' && node.inputs.length > 1 && <p className="muted">See WHERE for predicates across inputs.</p>}
         </>}
       </div>
@@ -188,7 +223,7 @@ export function DefinitionInspector({ definition, definitions, open }: {
     {identity.length > 0 && <Properties properties={identity} />}
     {kind === 'scriptFunction' && <p className="muted">Script body and argument values are protected.</p>}
     <h3>{kind === 'scriptFunction' ? 'Declared variables' : 'Columns'}</h3>
-    <Fields fields={definition.fields} />
+    <Fields fields={definition.fields} sourceId={definition.id} />
     <h3>Properties</h3><Properties properties={definition.properties} />
   </div>;
 }
@@ -217,7 +252,7 @@ export function NodeInspector({ node, definitions, open }: {
       <span>{input.label}</span><small>{input.status}</small></li>)}</ul></>}
     {node.outputs.length > 0 && <><h4>Outputs</h4><ul className="ports">{node.outputs.map((port) => <li key={port.id}>{port.label}</li>)}</ul></>}
     <h4>{node.kind === 'merge' || node.kind === 'query' ? 'Output schema' : 'Columns'}</h4>
-    {node.kind === 'merge' && !fields.length ? <p className="muted">No output columns are explicitly declared for this Merge.</p> : <Fields fields={fields} />}
+    {node.kind === 'merge' && !fields.length ? <p className="muted">No output columns are explicitly declared for this Merge.</p> : <Fields fields={fields} sourceId={node.fields.length ? node.id : ref?.targetId} queryColumns={!!node.query} />}
     {node.kind === 'query' && <button className="inline-link" onClick={() => open(node.id)}>Open Query inspector <ExternalLink size={13} /></button>}
     <h4>Properties</h4><Properties properties={node.properties} />
     {!!format?.properties.length && <><h4>File format properties</h4><Properties properties={format.properties} /></>}
@@ -225,10 +260,11 @@ export function NodeInspector({ node, definitions, open }: {
 }
 
 export function StepInspector({ step, open }: { step: Step; open: (id: string) => void }) {
+  const source = useSource();
   if (step.kind === 'call') {
     const outcome = step.outcome;
     return <><h3 className="inspector-title">{step.label}</h3><p className="muted">Call · {outcome.status}</p>
-      {outcome.status === 'resolved' && <button className="inline-link" onClick={() => open(outcome.targetId)}>Open definition <ExternalLink size={13} /></button>}</>;
+      {outcome.status === 'resolved' && <button className="inline-link" onClick={() => open(outcome.targetId)}>{source ? 'Go to Definition' : 'Open definition'} <ExternalLink size={13} /></button>}</>;
   }
   if (step.kind === 'try' || step.kind === 'catch') return <>
     <h3 className="inspector-title">{step.kind === 'try' ? 'Try branch' : 'Catch branch'}</h3>

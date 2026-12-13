@@ -12,7 +12,7 @@
 
 Build a small, browser-only application that previews exported SAP Data Services XML. Optimize for accurate visual inspection, not for recreating the BODS runtime or implementing a general ETL language. The first usable release is read-only (P0). Limited mapping replacement and Save As belong to the separately gated P1 extension.
 
-Development uses Node.js on the personal laptop. The production artifact is one self-contained HTML file for an approved corporate browser. No Node.js, server, database, SAP connection, AI API, authentication, or external assets are required at runtime. Corporate approval and actual managed-browser testing are still required. The optional VS Code Desktop host is deferred until after the standalone MVP; it must reuse the core and must not change the initial runtime or release gates.
+Development uses Node.js on the personal laptop. The production artifact is one self-contained HTML file for an approved corporate browser. No Node.js, server, database, SAP connection, AI API, authentication, or external assets are required at runtime. Corporate approval and actual managed-browser testing are still required. The separate VS Code Desktop preview reuses the core and has its own acceptance checks.
 
 ### v0.1.3 implementation
 
@@ -251,31 +251,16 @@ export default defineConfig({
 
 Use npm scripts for `dev`, `build`, `test` (non-watch for CI) and typechecking. Integrate the existing four Markdown files into the scaffold, not overwrite them. Run `npm run build`, verify dist contains one HTML file with embedded JS/CSS/icons and no external assets, and open directly under `file://` in Edge/Chrome with network disabled. Inspect network activity (no attempted remote requests), file input, navigation, copy fallback and P1 download when enabled. Test actual corporate browser with IT approval, do not assume local scripts, downloads or clipboard are allowed. Dev server on localhost is not required at runtime. Build from clean source using `npm ci` and lockfile; distribute only reviewed artifact via approved channel.
 
-### 11.1 Deferred deployment option — VS Code Desktop (proposed v0.1.4)
+### 11.1 VS Code Desktop v0.1.4
 
-This is a later host for the same application, not a second product. The initial standalone HTML deliverable and all P0/P1 acceptance tests remain mandatory. Do not install VS Code extension dependencies or implement this section before the approved extension milestone.
+`extension/extension.ts` hosts one WebviewPanel per trusted local document URI. The command opens it beside the native editor with preserveFocus. No file picker, remote workspace, visual editing, persistence, external resource roots or telemetry are enabled. A nonce protects the bundled script and stylesheet. XML arrives through validated messages, outside the HTML template.
 
-Proposed minimal design:
+`src/source/positions.ts` tokenizes exact UTF-16 editor text, tracking opening tags, end-exclusive ranges and structural paths by parent and element ordinal. The host resolves numeric element IDs against its current index and uses positionAt, revealRange and decorations. This preserves the native selection. The Webview aligns the same tokenization with the shared DOMParser result by element ordinal and tag. The source index maps scoped model IDs, steps, columns, paired mappings and clauses. Query projection and UI metadata have separate reveal actions. Unpaired projections lack field links. Existing GROUP BY diagnostics can reveal recorded metadata without inferring grouping semantics.
 
-- Bundle a small TypeScript extension host using the VS Code Extension API; register a command to open an explicitly selected local BODS XML file in a Webview. A read-only custom editor / Open With integration may be added if useful; do not register a default handler for every XML file.
-- Host obtains bytes from the selected local file or explicitly selected local editor document, with a clear distinction between saved and unsaved content if both are eventually supported. Send data to the Webview using validated message types; reject nonlocal or unapproved input. Never follow references to file paths or execute XML. The shared browser DOMParser/XMLSerializer logic remains in the Webview, not the Node extension host.
-- Reuse React, React Flow, Dagre, the object tree, Query inspector, XML parser, resolver and diagnostics. Use a separate Webview bundle if required by its resource loading and content security policy; do not assume the HTML bundle can be embedded verbatim. Bundle all assets locally, use restricted `localResourceRoots`, `asWebviewUri` for packaged resources, and a restrictive CSP (nonce-based scripts, no remote connections, no unsafe eval). Validate every host/Webview message and only allow necessary operations.
-- The first extension is read-only: no automatic file writes, watchers, persistence of XML, raw XML panel, arbitrary filesystem access or command execution. Native VS Code text editor can be used separately for approved files. Refresh, source navigation and native editing integrations are deferred. Later mapping export must use explicit Save As to a new file, with the same semantic diff, sensitive-export policy and native BODS test gates as HTML. Never overwrite originals.
-- Develop/package on the personal laptop using Node.js/npm and, when the milestone is approved, `@vscode/vsce` or an approved equivalent. Produce a privately distributed `.vsix` with all required dependencies and assets. The installed VS Code Desktop extension host supplies its runtime; no separate Node.js, npm, Python, local web server or online AI is needed on the corporate laptop. Do not assume permission to install VSIX or publish to the Marketplace.
+`src/source/messages.ts` validates origin, opaque document token, version, message type and bounds. A document change invalidates ranges immediately, clears decorations and schedules a new snapshot after 300 ms. The Webview retains a stale graph with disabled jumps during invalid XML and restores only unambiguous selections. Hidden previews refresh when visible. Panel disposal releases timers, decorations and listeners. `extension/preview.tsx` shares the React viewer and diagram implementation. The extension build excludes browser mapping controls.
 
-Proposed future layout (illustrative only; retain the existing `src/` core):
+The extension host is a bundled CommonJS entry using the VS Code runtime. The preview is bundled locally by Vite. Build and installation steps are in README.md. The v0.1.4 VSIX passed isolated CLI installation and simulated bridge tests. Electron sandbox access to the installation directory prevented live Development Host validation.
 
-```text
-src/                    # shared engine and React UI
-  adapters/browser.ts   # browser-specific file operations, if needed
-  adapters/vscode.ts    # Webview message bridge, later
-extension/              # later only
-  package.json          # extension manifest and supported VS Code version
-  extension.ts          # command / Webview host
-  webview/              # packaged UI assets
-```
-
-Extension acceptance: confirm corporate IT approval and target VS Code Desktop version; install the reviewed VSIX offline via an approved channel; open an approved XML without external runtimes or network; verify the same node/edge counts, hierarchy and Query inspection as HTML; verify CSP, no telemetry/remote requests, no unauthorized reads/writes, sensitive metadata filtering, no XML persistence, and safe handling of malformed input. Record actual tests and known limitations. A blocked VSIX or incompatible VS Code version does not invalidate the standalone MVP. No extension implementation or packaging test has been performed.
 
 ## 12. Test architecture and performance
 
@@ -293,7 +278,7 @@ Extension acceptance: confirm corporate IT approval and target VS Code Desktop v
 | 0.1.2 | Query, datastore, table and node inspectors, search/copy | First usable delivery. FR-01–14, 29 Queries and 1,568 fields, plus managed-browser acceptance |
 | 0.1.3 | Limited editor, reset, Save As | FR-15–20; native isolated validation for each supported pattern; otherwise keep read-only |
 
-Later work: optional VS Code Desktop packaging (0.1.4, see §11.1) after MVP; multiple-file import and more transform coverage (0.2), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). These are not current implementation commitments. Keep UI simple; no refactor for hypothetical future features.
+The VS Code Desktop preview is covered by §11.1. Later work includes multiple-file import and more transform coverage (0.2), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). These are not current implementation commitments. Keep UI simple; no refactor for hypothetical future features.
 
 ## 14. Known limitations and open decisions
 

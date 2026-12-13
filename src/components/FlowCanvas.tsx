@@ -1,3 +1,4 @@
+import { useSource } from '../source/navigation.tsx';
 import { CircleHelp, Database, FileText, GitBranch, GitMerge, Maximize, Minimize, Minus, Plus, Scan, Workflow } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
@@ -5,6 +6,7 @@ import { layoutDiagram, nodeSize } from '../layout.ts';
 import type { Connector, Diagram, Point } from '../layout.ts';
 
 type Viewport = Point & { zoom: number };
+export interface CanvasView { viewport: Viewport; positions: Map<string, Point> }
 const initialViewport = { x: 0, y: 0, zoom: 1 };
 
 function pathBetween(from: Point, to: Point, vertical: boolean, shift: number, self: boolean) {
@@ -47,21 +49,25 @@ function iconFor(tone: string) {
   return tone === 'unknown' ? CircleHelp : Workflow;
 }
 
-export function FlowCanvas({ diagram, selectedId, select, open }: {
+export function FlowCanvas({ diagram, selectedId, select, open, views, flowId }: {
   diagram: Diagram;
   selectedId?: string;
   select: (id: string) => void;
   open: (id: string) => void;
+  views?: Map<string, CanvasView>;
+  flowId?: string;
 }) {
+  const source = useSource();
   const automatic = useMemo(() => layoutDiagram(diagram), [diagram]);
   const lanes = useMemo(() => edgeLanes(diagram.edges), [diagram.edges]);
-  const [positions, setPositions] = useState(automatic.positions);
-  const [viewport, setViewport] = useState<Viewport>(initialViewport);
+  const saved = useRef(flowId ? views?.get(flowId) : undefined);
+  const [positions, setPositions] = useState(saved.current?.positions ?? automatic.positions);
+  const [viewport, setViewport] = useState<Viewport>(saved.current?.viewport ?? initialViewport);
   const [full, setFull] = useState(false);
   const frame = useRef<HTMLElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const nativeFullscreen = useRef(false);
-  const fitOnResize = useRef(true);
+  const fitOnResize = useRef(!saved.current);
   const drag = useRef<{ pointer: number; start: Point; origin: Point; nodeId?: string; zoom: number } | null>(null);
   const marker = useId();
 
@@ -81,8 +87,10 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
   }
 
   useLayoutEffect(() => {
-    setPositions(automatic.positions);
-    fit(automatic.positions);
+    if (!saved.current) {
+      setPositions(automatic.positions);
+      fit(automatic.positions);
+    }
     const element = surface.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => { if (fitOnResize.current) fit(automatic.positions); });
@@ -102,7 +110,13 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
     return () => element.removeEventListener('wheel', wheel);
   }, []);
 
-  useLayoutEffect(() => { fit(); }, [full]);
+  useLayoutEffect(() => {
+    if (saved.current) saved.current = undefined;
+    else fit();
+  }, [full]);
+  useEffect(() => {
+    if (flowId && views) views.set(flowId, { viewport, positions });
+  }, [views, flowId, viewport, positions]);
   useEffect(() => {
     if (!full) return;
     const key = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') leaveFullscreen(); };
@@ -120,6 +134,21 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
       window.removeEventListener('keydown', key);
     };
   }, [full]);
+
+  useLayoutEffect(() => {
+    if (!source || !selectedId || source.cursor?.id !== selectedId) return;
+    const point = positions.get(selectedId);
+    const rect = surface.current?.getBoundingClientRect();
+    if (!point || !rect?.width || !rect.height) return;
+    setViewport(view => {
+      const x = view.x + point.x * view.zoom;
+      const y = view.y + point.y * view.zoom;
+      if (x >= 0 && y >= 0 && x + nodeSize.width * view.zoom <= rect.width
+        && y + nodeSize.height * view.zoom <= rect.height) return view;
+      return { zoom: view.zoom, x: rect.width / 2 - (point.x + nodeSize.width / 2) * view.zoom,
+        y: rect.height / 2 - (point.y + nodeSize.height / 2) * view.zoom };
+    });
+  }, [selectedId, source?.cursor]);
 
   function leaveFullscreen() {
     setFull(false);

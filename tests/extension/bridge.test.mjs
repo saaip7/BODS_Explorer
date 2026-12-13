@@ -1,0 +1,206 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import Module, { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { JSDOM, VirtualConsole } from 'jsdom';
+
+function event() {
+  const listeners = new Set();
+  return {
+    subscribe(fn) { listeners.add(fn); return { dispose: () => listeners.delete(fn) }; },
+    emit(data) { for (const fn of listeners) fn(data); },
+    listeners,
+  };
+}
+
+function makeEditor(name, text) {
+  return {
+    document: {
+      uri: { scheme: 'file', toString: () => name }, languageId: 'xml', fileName: name, version: 1,
+      text, getText() { return this.text; }, offsetAt: offset => offset, positionAt: offset => offset,
+    },
+    selection: { active: 0 }, viewColumn: 1, jumps: [],
+    setDecorations(type, ranges) { this.ranges = ranges; },
+    revealRange(range) { this.jumps.push(range); },
+  };
+}
+
+test('compiled host with simulated VS Code editors and real bundled preview', async () => {
+  const text = readFileSync(new URL('../fixtures/reference-only.xml', import.meta.url), 'utf8');
+  const a = makeEditor('a.xml', text);
+  const b = makeEditor('b.xml', text.replaceAll('QR_NAMES', 'QR_OTHER'));
+  const selection = event();
+  const changes = event();
+  const close = event();
+  const panels = [];
+  const errors = [];
+  const messages = [];
+  let open;
+  const api = {
+    ViewColumn: { Beside: -2 }, TextEditorRevealType: { InCenterIfOutsideViewport: 2 },
+    ThemeColor: class {}, Range: class { constructor(start, end) { this.start = start; this.end = end; } },
+    env: {}, commands: { registerCommand(id, fn) { assert.equal(id, 'bodsExplorer.openPreviewToSide'); open = fn; return { dispose() {} }; } },
+    workspace: { isTrusted: true, onDidChangeTextDocument: changes.subscribe, onDidCloseTextDocument: close.subscribe },
+    window: {
+      activeTextEditor: a, visibleTextEditors: [a, b], onDidChangeTextEditorSelection: selection.subscribe,
+      createTextEditorDecorationType: () => ({ dispose() {} }),
+      showErrorMessage: message => errors.push(message),
+      createWebviewPanel(type, title, options, settings) {
+        assert.deepEqual(options, { viewColumn: -2, preserveFocus: true });
+        assert.deepEqual(settings.localResourceRoots, []);
+        const incoming = event();
+        const dispose = event();
+        let win;
+        const panel = {
+          visible: true, onDidChangeViewState: event().subscribe,
+          get doc() { return win.document; }, reveal(column, preserve) { assert.ok(preserve); },
+          onDidDispose: dispose.subscribe, dispose() { dispose.emit(); win.close(); },
+          incoming,
+          webview: {
+            onDidReceiveMessage: incoming.subscribe,
+            postMessage(data) { win.dispatchEvent(new win.MessageEvent('message', { data })); },
+            set html(html) {
+              assert.match(html, /default-src 'none'/);
+              assert.doesNotMatch(html, /<script[^>]+src=|unsafe-eval|Save As XML|Edit Mapping|JB_CATALOG|Open XML/);
+              const console = new VirtualConsole();
+              console.on('jsdomError', e => errors.push(e.message));
+              console.on('error', e => errors.push(String(e)));
+              const dom = new JSDOM(html, { runScripts: 'dangerously', virtualConsole: console,
+                beforeParse(browser) {
+                  browser.TextEncoder = TextEncoder;
+                  browser.TextDecoder = TextDecoder;
+                  browser.document.addEventListener('DOMContentLoaded', () => {
+                    browser.document.body.className = panels.length === 1 ? 'vscode-dark' : 'vscode-light';
+                  });
+                  Object.defineProperty(browser, 'innerWidth', { value: panels.length === 1 ? 510 : 1200 });
+                  browser.acquireVsCodeApi = () => ({ postMessage: data => {
+                    messages.push(data);
+                    queueMicrotask(() => incoming.emit(data));
+                  } });
+                },
+              });
+              win = dom.window;
+            },
+          },
+        };
+        panels.push(panel);
+        return panel;
+      },
+    },
+  };
+  const subscriptions = [];
+  const require = createRequire(import.meta.url);
+  const originalLoad = Module._load;
+  try {
+    Module._load = function (name, ...args) {
+      return name === 'vscode' ? api : originalLoad.call(this, name, ...args);
+    };
+    require(resolve(process.env.BODS_EXTENSION_PATH || 'extension', 'out/extension.cjs')).activate({ subscriptions });
+  } finally { Module._load = originalLoad; }
+  async function until(predicate) {
+    for (let i = 0; i < 100; i++) {
+      assert.deepEqual(errors, []);
+      if (predicate()) return;
+      await delay(20);
+    }
+    assert.fail('Timed out waiting for ' + predicate.toString());
+  }
+  function cursor(editor, at) {
+    editor.selection.active = editor.document.text.indexOf(at);
+    assert.ok(editor.selection.active >= 0);
+    selection.emit({ textEditor: editor });
+  }
+  function edit(editor, updated) {
+    editor.document.text = updated;
+    editor.document.version++;
+    editor.selection.active = 0;
+    changes.emit({ document: editor.document, contentChanges: [{}] });
+  }
+  try {
+    const other = makeEditor('other.xml', '<ordinary/>');
+    api.window.activeTextEditor = other;
+    open();
+    assert.match(errors.pop(), /DataIntegratorExport/);
+    api.window.activeTextEditor = a;
+    open();
+    open();
+    assert.equal(panels.length, 1);
+    const { doc } = panels[0];
+    const button = name => [...doc.querySelectorAll('button')].find(b => b.textContent.trim() === name);
+    const heading = () => doc.querySelector('main h2')?.textContent;
+    await until(() => heading() === 'JB_CATALOG');
+    assert.equal(doc.querySelector('input[type=file],textarea'), null);
+    cursor(a, '<DICallStep');
+    await until(() => doc.querySelector('.canvas-node[aria-pressed=true]'));
+    cursor(a, '<DIDatabaseTableSource');
+    await until(() => heading() === 'DF_CATALOG' && doc.querySelector('.canvas-node[aria-pressed=true] strong')?.textContent === 'ITEMS');
+    cursor(a, '<DIQuery');
+    await until(() => doc.querySelector('.canvas-node[aria-pressed=true] strong')?.textContent === 'QR_NAMES');
+    const initialZoom = doc.querySelector('.zoom-value').textContent;
+    doc.querySelector('[aria-label="Zoom in"]').click();
+    await until(() => doc.querySelector('.zoom-value').textContent !== initialZoom);
+    const zoom = doc.querySelector('.zoom-value').textContent;
+    assert.equal(a.jumps.length, 0);
+    const node = [...doc.querySelectorAll('.canvas-node')].find(n => n.textContent.includes('LISTING'));
+    node.click();
+    await until(() => a.ranges[0]?.start === text.indexOf('<DIDatabaseTableTarget'));
+    assert.equal(a.selection.active, text.indexOf('<DIQuery'));
+    cursor(a, 'name="CLEAN_NAME"');
+    await until(() => heading() === 'QR_NAMES' && doc.querySelector('.expression')?.textContent === 'rtrim_blanks(ITEM.SHORT_NAME)');
+    button('DISPLAY_NAME').click();
+    await until(() => a.ranges[0]?.start === text.indexOf('<DIExpression') && doc.querySelector('.expression')?.textContent === 'ITEM.SHORT_NAME');
+    button('Reveal UI mapping').click();
+    await until(() => a.ranges[0]?.start === text.indexOf('<DIAttribute name='));
+    cursor(a, '<DIWhere>');
+    await until(() => doc.querySelector('.expression')?.textContent.includes('<>'));
+    button('ORDER BY').click();
+    await until(() => a.ranges[0]?.start === text.indexOf('<DIOrderBys>'));
+    cursor(a, '<DIDatabaseTableTarget');
+    await until(() => heading() === 'DF_CATALOG' && doc.querySelector('.zoom-value')?.textContent === zoom);
+    cursor(a, '<DIColumn name="FULL_NAME"');
+    await until(() => heading() === 'ITEMS' && doc.querySelector('main tr[data-selected]')?.textContent.includes('FULL_NAME'));
+    button('SHORT_NAME').click();
+    await until(() => a.ranges[0]?.start === text.indexOf('<DIColumn'));
+    doc.querySelector('input[type=checkbox]').click();
+    cursor(a, '<DIJob');
+    await delay(50);
+    assert.equal(heading(), 'ITEMS');
+    button('Reveal in XML').click();
+    await until(() => a.ranges[0]?.start === text.indexOf('<DIColumn'));
+    const stale = messages.filter(m => m.type === 'reveal').at(-1);
+    api.window.activeTextEditor = b;
+    open();
+    await until(() => panels[1].doc.querySelector('main h2'));
+    cursor(b, '<DIExpression');
+    await until(() => panels[1].doc.querySelector('main h2').textContent === 'QR_OTHER');
+    panels[1].incoming.emit(stale);
+    assert.equal(b.jumps.length, 0);
+    const jumps = a.jumps.length;
+    edit(a, '<broken>');
+    panels[0].incoming.emit(stale);
+    await until(() => doc.querySelector('.sync-status')?.textContent.includes('Invalid XML'));
+    assert.equal(heading(), 'ITEMS');
+    assert.equal(button('Reveal in XML').disabled, true);
+    edit(a, text);
+    const updated = text.replace('<DIJob', '\r\n\r\n<DIJob').replaceAll('ITEM.SHORT_NAME', 'ITEM.FULL_NAME');
+    edit(a, updated);
+    await until(() => !doc.querySelector('.sync-status') && heading() === 'ITEMS');
+    panels[0].incoming.emit(stale);
+    assert.equal(a.jumps.length, jumps);
+    button('Reveal in XML').click();
+    await until(() => a.ranges[0]?.start === updated.indexOf('<DIColumn'));
+    doc.querySelector('input[type=checkbox]').click();
+    cursor(a, '<DIDatabaseTableTarget');
+    cursor(a, '<DIExpression');
+    await until(() => doc.querySelector('.expression')?.textContent === 'ITEM.FULL_NAME');
+    close.emit(a.document);
+    assert.equal(selection.listeners.size, 1);
+    close.emit(b.document);
+    assert.equal(selection.listeners.size + changes.listeners.size + close.listeners.size, 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    for (const subscription of subscriptions) subscription.dispose();
+  }
+});

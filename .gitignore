@@ -1,5 +1,9 @@
 /node_modules/
 /dist/
+/extension/out/
+/extension/.types/
+/.vscode-test/
+/*.vsix
 /.npm-cache/
 /tests/offline/.profile/
 *.xml

@@ -1,4 +1,37 @@
-# BODS Explorer v0.1.3
+# BODS Explorer
+
+## VS Code Desktop v0.1.4
+
+In VS Code Desktop 1.150.0 or a compatible newer 1.x release, open **Extensions → … → Install from VSIX…** and select `bods-explorer-0.1.4.vsix`. The extension runs locally inside VS Code. Its runtime and Webview assets are bundled or supplied by VS Code.
+
+1. Open a local BODS XML in a trusted window with the regular text editor.
+2. Run **BODS Explorer: Open Preview to the Side** from the Command Palette, XML editor toolbar or context menu.
+3. Move the cursor into a mapping or object. Select a canvas node to reveal its XML opening tag. Use **Reveal in XML** to repeat a jump. A mapping row reveals its projection and **Reveal UI mapping** shows the separate metadata.
+4. Turn off **Follow Cursor** to inspect the graph independently. Visual clicks still reveal source. Edit XML and use undo in the native editor. An invalid document keeps the previous graph visible and suspends jumps until recovery.
+
+Only local files are supported. The extension checks workspace trust and rejects remote windows. Installation in a corporate environment requires approval and a compatible VS Code version.
+
+### Build and verify the extension
+
+From the repository root with the development dependencies installed, run the following commands.
+
+```sh
+npm run package:extension
+npm run test:extension
+npm test
+```
+
+The build uses TypeScript declarations from a local VS Code installation on PATH. Set `VSCODE_DTS` to a local vscode.d.ts if needed. The packaging script uses a locally installed `@vscode/vsce` when available and has a Python standard-library ZIP fallback for offline development. The VSIX contains the manifest, README, host bundle, preview script, styles and package metadata.
+
+Press F5 using **BODS Explorer Development Host** to launch the development copy. The automated host smoke test can also run from PowerShell with the following command.
+
+```powershell
+code --extensionDevelopmentPath="$PWD/extension" --extensionTestsPath="$PWD/tests/extension/host.cjs" --new-window
+```
+
+The CLI installed the package in an isolated VS Code 1.150.0 profile. The installed bundles passed the simulated API and DOM test. Windows denied Electron sandbox access to the VS Code installation during the live Development Host attempt. Interactive focus, layout, light/dark rendering and live offline operation still need verification in Desktop. The primary reference passed the node, edge and mapping source checks. The secondary reference was unavailable locally.
+
+## Standalone HTML v0.1.3
 
 Open `dist/index.html` directly in Edge or Chrome and use **Open XML** to choose a local SAP Data Services export. For a synthetic walkthrough, open `tests/fixtures/viewer.xml`, then double-click **DF_ORDERS** and **QR_ORDERS**. Use the Object Explorer to open **DS_DEMO** under Datastores and inspect its two table schemas.
 
