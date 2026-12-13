@@ -5,13 +5,14 @@ import type { Snapshot } from '../catalog/types.ts';
 import { exportContext, previewContext, suggestedDependencies, MAX_CONTEXT_RECORDS } from './context.ts';
 import type { ContextReview } from './context.ts';
 
-export function ContextDialog({ snapshot, current, close }: {
+export function ContextDialog({ snapshot, current, close, selection, onSelection }: {
   snapshot: Snapshot; current: () => Snapshot | undefined; close: () => void;
+  selection: ReadonlySet<string>; onSelection: (selection: Set<string>) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const view = useMemo(() => catalogView(snapshot), [snapshot]);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState(new Set<string>());
+  const selected = selection;
   const [omitted, setOmitted] = useState(new Set<string>());
   const [page, setPage] = useState(0);
   const [review, setReview] = useState<ContextReview>();
@@ -26,7 +27,7 @@ export function ContextDialog({ snapshot, current, close }: {
     const hits = term ? new Set(view.hits.filter(hit => hit.search.includes(term)).map(hit => hit.id)) : undefined;
     return [...view.entries].filter(([key]) => !view.conflicts.has(key) && (!hits || hits.has(key)));
   }, [view, term]);
-  function toggle(set: Set<string>, id: string) {
+  function toggle(set: ReadonlySet<string>, id: string) {
     const next = new Set(set);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -77,7 +78,7 @@ export function ContextDialog({ snapshot, current, close }: {
       {!matches.length && <p>No eligible definitions match this search.</p>}
       {matches.slice(page * 25, (page + 1) * 25).map(([key, { content }]) => <label key={key}>
         <input type="checkbox" checked={selected.has(key)} disabled={busy || !selected.has(key) && selected.size >= MAX_CONTEXT_RECORDS}
-          onChange={() => setSelected(toggle(selected, key))} />
+          onChange={() => onSelection(toggle(selected, key))} />
         {qualified(content)} <small>{catalogLabels[content.kind]}</small>
       </label>)}
     </div>
@@ -87,7 +88,8 @@ export function ContextDialog({ snapshot, current, close }: {
       <button className="tool-button" disabled={(page + 1) * 25 >= matches.length} onClick={() => setPage(page + 1)}>Next definitions</button>
     </div>}
     {!!selected.size && <details><summary>Selected definitions ({selected.size})</summary>
-      <ul>{[...selected].map(key => <li key={key}>{qualified(view.entries.get(key)!.content)}</li>)}</ul></details>}
+      <ul>{[...selected].map(key => <li key={key}>{view.entries.has(key) && qualified(view.entries.get(key)!.content)}
+        <button className="tool-button" disabled={busy} onClick={() => onSelection(toggle(selected, key))}>Remove from context</button></li>)}</ul></details>}
     {!!suggestions.additions.length && <details open><summary>Suggested dependencies ({suggestions.additions.length})</summary>
       <div className="context-results">{suggestions.additions.map(key => <label key={key}>
         <input type="checkbox" checked={!omitted.has(key)} disabled={busy} onChange={() => setOmitted(toggle(omitted, key))} />

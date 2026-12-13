@@ -4,12 +4,12 @@
 | --- | --- |
 | Product | BODS Explorer (working name) |
 | Document | Product Requirements Document (PRD) |
-| Revision | 0.6 |
-| Status | v0.2.1 repository workflow implemented in standalone HTML. Live-browser acceptance pending |
+| Revision | 0.7 |
+| Status | v0.2.2 repository workspace implemented in standalone HTML. Live-browser visual acceptance pending |
 | Initial target | SAP BusinessObjects Data Services 14.4 XML exports |
 | Delivery | Offline standalone HTML and read-only VS Code Desktop preview; catalog HTML-first |
 | Primary user | SAP BODS / ETL developer |
-| Implementation status | v0.1.3 experimental direct mapping corrections and Save As; v0.1.4 extension initially tried by user with satisfactory feedback. Full acceptance, corporate deployment verification and native SAP mapping acceptance remain unverified. v0.2.0 compiled HTML and schemaVersion 1 catalog supplied; storage/browsing foundation observed, full acceptance unverified. v0.2.1 is the current task |
+| Implementation status | v0.1.3 experimental direct mapping corrections and Save As; v0.1.4 extension initially tried by user with satisfactory feedback. Full acceptance, corporate deployment verification and native SAP mapping acceptance remain unverified. v0.2.0 compiled HTML and schemaVersion 1 catalog supplied; storage/browsing foundation observed, full acceptance unverified. v0.2.1 build supplied, user reports verification useful but repository UI unsatisfactory; v0.2.2 is current |
 
 ## 1. Product vision
 
@@ -114,7 +114,8 @@ P0 = required for the first usable viewer. P1 = controlled mapping-edit extensio
 | Save As XML | P1 | Preserve unrelated XML, export a new file, no overwrite |
 | Linked VS Code visual preview | v0.1.4 | Read-only; source synchronization per VSCODE_EXTENSION_SPEC.md |
 | Local Metadata Catalog | v0.2.0 | Existing foundation; explicit trusted imports, browse/search, portable JSON save/load, retained read-only visual models, conflict review, backup and removal |
-| Repository-driven development | v0.2.1 | Current: active repository, automatic checks, missing-schema resolution, missing/new/conflicting object actions, selected reference context and approved registration |
+| Repository-driven development | v0.2.1 | Existing: active repository, automatic checks, missing-schema resolution, missing/new/conflicting object actions, selected reference context and approved registration |
+| Unified repository workspace | v0.2.2 | Current: hierarchical tree, real object tabs, metadata integrity audit/repair, direct where-used, integrated checks and AI context; WORKSPACE_DESIGN_SPEC.md |
 | Everything else in Section 4.2 | Later or outside product | Do not implement by default |
 
 **Release gate:** Deliver and verify P0 independently first. P1 is part of the agreed initial product direction but must not delay the usable read-only viewer. If an edit cannot be serialized reliably, keep it read-only. Do not ship experimental XML mutation as production-ready.
@@ -122,6 +123,8 @@ P0 = required for the first usable viewer. P1 = controlled mapping-edit extensio
 ## 6. User experience
 
 ### 6.1 Application layout
+
+**Current layout override (v0.2.2):** WORKSPACE_DESIGN_SPEC.md defines the mandatory unified HTML shell, precise text wireframe, pane sizing, tree hierarchy, tab behavior, integrated reference actions and visual tests. The original single-XML wireframe below remains historical guidance for viewer components, not the current shell. Do not implement separate catalog and XML pages.
 
 Design for desktop screens. The UI should be familiar to a BODS developer without being a pixel-for-pixel clone.
 
@@ -148,7 +151,7 @@ The main area opens objects in closable tabs for the current file. The collapsib
 
 ### 6.2 Navigation and hierarchy
 
-- Root = current XML file. Display Project and Workflow levels only when their definitions or explicit references exist.
+- Working XML tree root = current XML file; the reference repository has its own persistent hierarchical root in the same explorer. Display Project and Workflow levels only when their definitions or explicit references exist.
 - Use expand/collapse for each group and object. Single click selects; double click or Enter opens a Job, Workflow, Data Flow or Query view.
 - Show a breadcrumb and Back action to return from Query to its owning Data Flow.
 - A reusable object can have multiple callers; show references under each caller without duplicating its definition in the model.
@@ -481,19 +484,20 @@ P1 is done separately when FR-15 through FR-20 pass for the advertised editing s
 
 ## 15. Current increment and roadmap after the original MVP
 
-v0.2.0 has a working foundation evidenced by the user-supplied compiled HTML and saved JSON; it is not yet the daily workflow the user wants. The approved next release is **v0.2.1 — Repository-Driven ETL Development**, HTML only. The original P0/P1 release gates remain unchanged. v0.1.4 initial user trial is satisfactory; full acceptance remains unverified.
+The v0.2.0 JSON foundation and v0.2.1 compiled build are supplied. User reports verification useful but navigation, metadata organization and separated workspace are unsatisfactory. The current release is **v0.2.2 — Repository Redesign and Workspace Integration**, HTML only. No full RR/MC, corporate or native acceptance is asserted. The original P0/P1 gates remain.
 
 | Version | Deliverable | Status / gate |
 | --- | --- | --- |
-| 0.1.4 | Read-only linked VS Code preview | Maintenance; no new VSIX required |
-| 0.2.0 | Portable catalog, approved imports, browsing, visual models and JSON save/reopen | Existing foundation; MC-01–16 regression gates retained |
-| **0.2.1** | **Active reference repository, automatic XML checks, schema fallback, selected AI reference package, approved registration** | Current complete workflow; RR-01–20 in METADATA_CATALOG_SPEC.md |
-| 0.2.2 | Where-used and reverse object dependencies | Deferred |
+| 0.1.4 | Read-only linked VS Code preview | Maintenance; no new VSIX |
+| 0.2.0 | Portable catalog, approved import, browse/search, save/reopen | MC-01–16 regressions |
+| 0.2.1 | Active repository, reference checks, schema fallback, AI context, approved registration | Observed implementation; RR-01–20 regressions |
+| **0.2.2** | **Integrated workspace, hierarchy, actual object contents, metadata audit/repair, direct where-used** | Current; WS-01–18 in WORKSPACE_DESIGN_SPEC.md |
+| 0.2.3 | Further dependency analysis | Deferred |
 | 0.3 | Advanced mapping editing | Deferred; native acceptance prerequisite |
 | 0.4 | Comparison, column lineage and impact analysis | Deferred |
-| 0.5+ | Visual builder and other optional integrations | Separate approval |
+| 0.5+ | Visual builder and other integrations | Separate approval |
 
-The essential selected AI context export formerly planned for 0.2.3 is brought forward into 0.2.1; do not leave it as a future placeholder. No external AI integration is authorized.
+Selected AI context export remains mandatory. No external AI integration is authorized.
 
 ### 15.1 Product requirements — reference repository
 
@@ -505,7 +509,11 @@ The essential selected AI context export formerly planned for 0.2.3 is brought f
 - Provide visible results on nodes, field rows and a consolidated issue list with navigation to exact working object/field. Link to the matched repository definition; allow recheck, approved reference import, or identify prerequisites to create in BODS. No automatic creation, correction, promotion or native import. Allow explicit review/registration of approved new/revised BODS exports after native validation. Save a new JSON revision; open and recheck without recreating the repository.
 - The VS Code extension stays a lightweight linked XML preview. No catalog persistence or new extension delivery. Preserve existing HTML viewer/editor and MC acceptance. Use existing portable schemaVersion 1 snapshots where possible; any necessary migration must be tested, explicit and non-destructive.
 
-The detailed contract, result semantics, security controls and acceptance tests are in METADATA_CATALOG_SPEC.md revision 2.0. Deliver the entire before/after/registration cycle in one release, rather than another isolated inventory or validation-only screen.
+The detailed repository contract remains METADATA_CATALOG_SPEC.md revision 2.1. The current workspace contract is WORKSPACE_DESIGN_SPEC.md revision 1.0. Preserve the complete before/after/registration cycle and add:
+
+- One desktop shell with persistent repository and working XML trees, center object tabs, inspector and Problems drawer. Datastore → owner/schema → table grouping, evidenced project and call hierarchy, canonical object identities and unresolved/conflict groups. Flat list only secondary search/review.
+- Meaningful table columns and keys, actual control-flow/dataflow canvas and Query inspection from retained records, exact links between working XML and reference definitions, preserve selection/viewport/edits. Context selection directly from repository items. No automatic promotion or creation.
+- Metadata integrity audit and repair (including observed discarded DIJobRef names), compatible snapshot roundtrip, explicit coverage and reimport guidance. Direct evidenced where-used across the active profile, not transitive lineage. Require actual built UI visual review at specified viewport sizes. No layout-only completion.
 
 ## 16. Known limitations, risks and open decisions
 
@@ -530,7 +538,7 @@ No business mapping changes or schema corrections are requested by this PRD. Thi
 
 ## 17. Immediate implementation handoff
 
-Implement the complete v0.2.1 Repository-Driven ETL Development milestone in the existing standalone HTML source repository. Read AGENTS.md and METADATA_CATALOG_SPEC.md revision 2.0, inspect existing code and reuse the v0.2.0 catalog implementation. Do not restart from scratch. Deliver active reference repository integration, approved context export, automatic reference checks on working XML, safe read-only schema fallback, navigable results and explicit approved update flow. Complete RR-01–20 and relevant MC-01–16 regressions; test actual offline file:// HTML, saved schemaVersion 1 JSON compatibility, existing viewer and P1 restrictions. No new VSIX, AI service, database, arbitrary filesystem access, visual builder or broader editing. Report actual test results and remaining blockers. Do not claim native BODS correctness or corporate acceptance without separate evidence.
+Implement the complete v0.2.2 milestone using the existing source repository. Read all seven Markdown documents; WORKSPACE_DESIGN_SPEC.md is the current UI/interaction contract and METADATA_CATALOG_SPEC.md preserves validation, trust and storage. Inspect the actual runtime types and source/test baseline before changing them. Deliver metadata audit and evidence-based repairs, derived repository hierarchy, unified shell with real object tabs/inspectors, direct where-used and integrated checks/context/import actions. Run WS-01–18 plus RR-01–20, MC-01–16 and applicable viewer/editor regressions. Test saved schemaVersion 1 compatibility, single-file offline HTML and actual UI at specified sizes. Report visual/test blockers rather than claim success. No new VSIX, database, server, AI API or advanced editing. Native and corporate acceptance remain separate.
 
 ## 18. Source basis and revision policy
 
@@ -546,3 +554,5 @@ Revision 0.3: repository implementation notes for experimental mapping edits. Re
 Revision 0.6: integrates the existing HTML catalog into one repository-driven development workflow, advances selected AI reference export into v0.2.1, and retains all prior trust/export/native validation gates. Based on the latest user clarification and supplied compiled HTML/catalog; source repository and full test evidence were not supplied.
 
 This PRD is the product scope baseline, not a comprehensive SAP format specification. Keep it updated when user-approved scope or acceptance criteria change. Record new XML observations in the technical specification and tests rather than silently expanding MVP scope. All implementation status and validation results must be reported based on completed tests, not planned features.
+
+Revision 0.7: user rejects flat catalog navigation and separate pages after trying v0.2.1. Adds the mandatory workspace design, extraction audit and direct where-used milestone based on supplied build and XML/catalog evidence. No new application tests claimed.

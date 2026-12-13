@@ -147,24 +147,37 @@ export function projectCatalog({ document, model }: Workspace) {
     const isUnsupported = kind === 'unknown';
     if (isUnsupported) unsupported++;
     const control = steps(definition.steps, el, local);
-    // DIJobRef occurrences are explicit. Attribute semantics require an approved positive export.
-    const members: Reference[] = kind === 'project' ? children(el, 'DIJobRef').map(() => ({ kind: 'job', name: null })) : [];
+    // Named membership is explicit in the export. It does not establish execution order.
+    const members: Reference[] = kind === 'project' ? children(el, 'DIJobRef')
+      .map(ref => ({ kind: 'job', name: name(ref.getAttribute('name')) })) : [];
     references += members.length + (table?.datastore ? 1 : 0);
-    if (members.length) unsupported += members.length;
+    withheld += members.filter(member => !member.name).length;
+    const columns = new Set(normalizedFields.map(field => field.name));
+    const indexes = kind === 'table' ? children(el, 'DITableIndex').flatMap((index, i) => {
+      const names = children(index, 'DIIndexColumn').map(col => name(col.getAttribute('name')));
+      const value = names.join(', ');
+      if (!names.length || value.length > 512 || names.some(column => !column || !columns.has(column))) {
+        withheld++;
+        return [];
+      }
+      return [{ name: `Index ${i + 1}${index.getAttribute('unique') === 'true' ? ' (unique)' : ''}`, value }];
+    }) : [];
     const allFields = [...normalizedFields, ...nodes.flatMap(node => node.fields)];
     const flowPartial = nodes.some(node => node.kind === 'unknown' || node.inputs.some(port => port.status !== 'resolved') ||
       node.query && (!node.query.paired || Object.values(node.query.clauses).some(clause => clause.state === 'unsupported')));
     const coverage: CoverageInfo = {
-      structure: isUnsupported || members.length ? 'unsupported' : flowPartial || !nodes.length && !control.length ? 'partial' : 'complete',
+      structure: isUnsupported ? 'unsupported' : kind === 'project'
+        ? members.length && members.every(member => member.name) && members.length === el.children.length ? 'complete' : 'partial'
+        : flowPartial || !nodes.length && !control.length ? 'partial' : 'complete',
       fields: allFields.length ? 'partial' : 'unknown',
       types: allFields.length ? allFields.every(f => f.datatype) ? 'complete' : 'partial' : 'unknown',
-      keys: allFields.some(f => f.key !== null) ? 'partial' : 'unknown',
+      keys: indexes.length || allFields.some(f => f.key !== null) ? 'partial' : 'unknown',
       nullability: allFields.length ? allFields.every(f => f.nullable !== null) ? 'complete' : 'partial' : 'unknown',
       expressions: nodes.some(node => node.query) ? withheld > initialWithheld ? 'withheld' : 'partial' : 'unknown',
     };
     const content: Content = { kind, name: logicalName, tag: xmlTag, table, fields: normalizedFields,
-      properties: definition.properties.filter(p => (isKnownSetting(p.name, p.value) || isTableSetting(p.name, p.value))
-        && show(p.value).state === 'visible'),
+      properties: [...definition.properties.filter(p => (isKnownSetting(p.name, p.value) || isTableSetting(p.name, p.value))
+        && show(p.value).state === 'visible'), ...indexes],
       steps: control, nodes, edges: definition.edges.map(e => ({
         id: local(e.id), source: local(e.source), target: local(e.target), outputId: local(e.outputId), inputId: local(e.inputId),
       })), members, coverage };

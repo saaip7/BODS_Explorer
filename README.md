@@ -1,31 +1,26 @@
-# BODS Explorer v0.2.1
+# BODS Explorer v0.2.2
 
 Open `dist/index.html` directly in Edge or Chrome and use **Open XML** to choose a local SAP Data Services export. For a synthetic walkthrough, open `tests/fixtures/viewer.xml`, then double-click **DF_ORDERS** and **QR_ORDERS**. Use the Object Explorer to open **DS_DEMO** under Datastores and inspect its two table schemas.
 
 The viewer includes Job and Workflow control flow, connected dataflow canvases, node and table details, and Query schema and mapping inspection. Object tabs and visual repositioning are scoped to the open file. The standalone viewer needs no server or installed runtime.
 
-## Build and reopen a local metadata catalog
+## Open and develop against a reference repository
 
-1. Open **Metadata Catalog → New Catalog** and enter an approved profile label for the environment or repository.
-2. Select **Import Trusted XML** and choose one or more approved exports. Review sources, withheld content, and proposed definitions. Select conflict decisions and approve the origins, profile, and local retention before applying.
-3. Search for an object or column, filter by kind or owner, and open a definition. Double-click a canvas node to open its inspector. Use **References, coverage and provenance** to follow exact links to other imported definitions.
-4. Use **Save Catalog As JSON** to download a revisioned snapshot. In a fresh session use **Open Catalog JSON** and confirm its origin to access the same graphs, mappings, and metadata without the XML files.
+1. Choose **Open Repository** and attest to your saved schemaVersion 1 JSON, or use **Manage Repository → New Catalog** to start a profile. Use **Import Metadata** to review approved XML exports.
+2. Expand **Reference repository → Datastores → datastore → schema → table**. Use **Columns**, **Keys**, **Where Used**, and **Details** to browse. Projects link to their recorded Jobs, and Data Flows open their retained canvases. Repository search can jump directly to an object or column.
+3. Use **Add to AI Context** from an approved reference inspector or search result. Open **Prepare AI Context** to review the exact selection and suggested dependencies before downloading an approved package.
+4. Open working XML. Use **Problems** to inspect automatic reference checks and jump to a node or field. **Inspect registered definition** opens an adjacent reference tab. Return to the working XML tab to continue.
+5. After authorized native validation, import the approved export. The workspace refreshes the repository and rechecks the working file. Use **Save Repository** to download a revisioned JSON snapshot.
 
-Use **Export Backup** for a separate copy and **Restore / Merge Backup** to review changes from a backup of the same profile. Use **Open Catalog JSON** to switch profiles. Remove a definition from its details, or use **Clear Profile** to clear the active snapshot. Earlier downloads stay on disk. A download request leaves persistence unverified until the JSON is reopened.
+Use **Manage Repository** for backups, restore, and clearing the active profile. Use **Open Repository** to switch profiles. Earlier downloads stay on disk. A download request leaves persistence unverified until the JSON is reopened.
 
-The catalog preserves approved logical metadata and verified graph connections. It retains direct column mappings with matching structured references, safe column-to-column conditions, and supported sorting. Expressions containing literals or free-form logic are withheld. Project job references with unverified identity, unknown transform internals, and database-qualified references with protected discriminators remain visibly unresolved. Snapshots are read-only metadata and can contain confidential logical names. Keep them in approved local storage.
+### Repair older Project memberships
 
-See [repository acceptance results](docs/METADATA_CATALOG_SPEC.md#v021-repository-acceptance-results) for verified behavior and browser limitations.
-
-## Develop against an approved reference repository
-
-1. Open your existing schemaVersion 1 catalog JSON in **Metadata Catalog** and confirm the profile and approved origin. The profile stays active as you switch modes and open working exports.
-2. Choose **Prepare AI Context**, select approved objects, and review the suggested dependencies. Preview the exact package and approve its intended use before downloading it. Use it with separately approved templates and business rules in your authorized workflow.
-3. Open the working XML. Select **Reference Checks** to filter results, navigate to a working object or Query field, and inspect the approved reference. A **Catalog reference** label identifies read-only schema metadata from that profile and revision.
-4. Resolve missing prerequisites or correct the working XML. The catalog can show which references are registered in its snapshot. An absent object may still exist in the live repository.
-5. After authorized native BODS validation, use **Import Trusted XML** to review a new approved export and register the changes. The working file is checked again automatically. Use **Save Catalog As JSON** for the revised repository.
+If a saved Project has unnamed Job references, reopen the existing JSON and import the original approved Project export into that profile. In the review, select **Use incoming** for the intended Project revision, then save a new repository file. The same process can recover supported index summaries. If a named Job is unresolved, import its approved definition separately. Missing or withheld names are preserved as unknown.
 
 Context packages are separate JSON files. They contain a reviewed selection, coverage and known missing dependencies. Reopen a catalog snapshot to resume development in another browser session.
+
+See the [metadata audit and acceptance results](docs/WORKSPACE_DESIGN_SPEC.md#v022-metadata-audit-and-verification) for coverage and browser limits.
 
 ## Correct a direct mapping in your XML
 

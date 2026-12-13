@@ -2,13 +2,14 @@
 
 | Item | Value |
 | --- | --- |
-| Revision | 0.6 |
-| Status | v0.2.1 repository integration implemented in standalone HTML. See repository acceptance results for pending checks |
-| Product scope | `PRD.md` revision 0.6 |
+| Revision | 0.7 |
+| Status | v0.1.3 experimental editor; v0.1.4 initial user trial satisfactory; v0.2.0 catalog artifacts supplied; v0.2.1 build supplied; v0.2.2 unified workspace approved. Full acceptance pending |
+| Product scope | `PRD.md` revision 0.7 |
 | XML evidence | `BODS_XML_SPEC.md` |
 | Developer instructions | `AGENTS.md` |
 | Host contract | `VSCODE_EXTENSION_SPEC.md` |
-| Catalog contract | `METADATA_CATALOG_SPEC.md` |
+| Catalog contract | `METADATA_CATALOG_SPEC.md` revision 2.1 |
+| Workspace contract | `WORKSPACE_DESIGN_SPEC.md` revision 1.0 |
 
 ## 1. Architecture objective
 
@@ -252,7 +253,7 @@ export default defineConfig({
 });
 ```
 
-Use npm scripts for `dev`, `build`, `test` (non-watch for CI) and typechecking. The initial scaffold instructions above are historical. For v0.2.1, use the existing repository, lockfile and packaging scripts; do not recreate the scaffold or install proposed libraries solely to match it. Run `npm run build`, verify dist contains one HTML file with embedded JS/CSS/icons and no external assets, and open directly under `file://` in Edge/Chrome with network disabled. Inspect network activity (no attempted remote requests), file input, navigation, copy fallback and P1 download when enabled. Test actual corporate browser with IT approval, do not assume local scripts, downloads or clipboard are allowed. Dev server on localhost is not required at runtime. Build from clean source using `npm ci` and lockfile; distribute only reviewed artifact via approved channel.
+Use npm scripts for `dev`, `build`, `test` (non-watch for CI) and typechecking. The initial scaffold instructions above are historical. For v0.2.2, use the existing repository, lockfile and packaging scripts; do not recreate the scaffold or install proposed libraries solely to match it. Run `npm run build`, verify dist contains one HTML file with embedded JS/CSS/icons and no external assets, and open directly under `file://` in Edge/Chrome with network disabled. Inspect network activity (no attempted remote requests), file input, navigation, copy fallback and P1 download when enabled. Test actual corporate browser with IT approval, do not assume local scripts, downloads or clipboard are allowed. Dev server on localhost is not required at runtime. Build from clean source using `npm ci` and lockfile; distribute only reviewed artifact via approved channel.
 
 ### 11.1 VS Code Desktop host — v0.1.4 baseline
 
@@ -290,13 +291,11 @@ No automatic path from working XML into trusted metadata. User approval is not p
 
 **State and storage:** immutable/revisioned in-memory snapshots with bounded explicit imports. Review is bound to profile/revision/candidate set; stale review requires re-review. Validate candidate before atomic in-memory swap, build indexes, retain current state on failure/cancel. Explicit Save Catalog As JSON validates, serializes, reparses and checks normalized equivalence before Blob download with a safe revisioned filename; never overwrite input JSON/XML through the app. Track dirty changes and last requested export revision, not a fictitious confirmed disk save. Warn on replacement/profile switch/clear/close with unexported changes (browser close warning is best effort). Explicit reload of saved file is the persistence verification. Old downloads and backups are user-managed; no silent synchronization across tabs, no background writes, no disk locking/atomic rename guarantees. Divergent revisions must be reviewed before merge. Restore validates JSON, requires trust attestation, and uses the same transaction rules. Corrupt input leaves existing state intact. Removal/clear updates active data and indexes; user must export the new snapshot and manage older copies.
 
-**UI baseline:** retain the HTML Catalog mode alongside existing XML Explorer, with New/Open Catalog, Import XML, Review, Save Catalog As JSON, search, profile label, provenance, revision/dirty status and remove/clear/restore. Reuse canvas and inspectors through a read-only adapter from retained catalog records; graph edges only from verified stored evidence, unknown nodes/fields shown explicitly. No original XML is required to visualize stored supported dataflows or control steps. Catalog navigation opens catalog objects, not source editor lines. Never enable P1 mutation or XML export from JSON. Keep working XML and editing state separate from repository mutation. The active profile is shared across HTML modes in v0.2.1. No functional placeholder controls for unimplemented lineage.
+**Historical UI baseline (superseded by §11.4):** v0.2.0 retained the HTML Catalog mode alongside existing XML Explorer, with New/Open Catalog, Import XML, Review, Save Catalog As JSON, search, profile label, provenance, revision/dirty status and remove/clear/restore. Reuse canvas and inspectors through a read-only adapter from retained catalog records; graph edges only from verified stored evidence, unknown nodes/fields shown explicitly. No original XML is required to visualize stored supported dataflows or control steps. Catalog navigation opens catalog objects, not source editor lines. Never enable P1 mutation or XML export from JSON. Keep working XML and editing state separate from repository mutation. The active profile is shared across HTML modes in v0.2.1. No functional placeholder controls for unimplemented lineage.
 
 **Suggested modules (adapt to actual repo):** `catalog/types`, `extract`, `identity`, `merge`, `index`, `schema`, browser `catalogFiles`, UI `CatalogExplorer`, `ImportReview`, `CatalogInspector`. Use existing framework and tests; no parallel application, database or required new dependency.
 
-### 11.3 Active reference repository — v0.2.1 (current increment)
-
-The standalone app owns the approved active snapshot. The catalog UI retains its file, review and mutation workflow. Reference checks derive results from the open workspace, the current applied edit, and the active snapshot. The UI discards results when any of those inputs changes. Schema overlays and navigation targets live separately from the parsed model used by the mapping editor. Context export validates the reviewed selection again at download time and uses a distinct, explicitly rejected-as-catalog package format.
+### 11.3 Active reference repository — v0.2.1 (retained contract)
 
 ```mermaid
 flowchart TD
@@ -327,7 +326,29 @@ flowchart TD
 
 **Registration.** Route approved BODS exports after native testing through existing import review, with explicit source/retention attestation and conflict choices. Working XML never auto-promotes. Provide recheck on commit, new snapshot revision and explicit Save Catalog As JSON. Actual BODS object creation, permissions and validation remain external.
 
-**Compatibility.** Actual saved artifact has `schemaVersion: 1`, `profileId`, `profileLabel`, `revision`, `updatedAt`, `records`, `conflicts`; each record has `content`, `fingerprint`, `sources`. Preserve actual runtime contract and validate existing JSON. Do not force conceptual types in earlier docs onto saved files. Rebuild derived indexes/validation on load; do not persist results, working XML, context selection/preview state or raw source paths in the repository. Explicitly exported, authorized context packages are separate files. If a schema change is genuinely required, add explicit validated migration preserving records, trust/coverage and original file. No database, new runtime, VS Code API, network, or unrelated UI refactor. Proposed modules adapt to repo: `catalog/lookup`, `referenceValidation`, `schemaOverlay`, `contextPackage`, shared HTML state and issue panel. Keep common parser compatible with the extension without adding extension features.
+**Compatibility.** Actual saved artifact has `schemaVersion: 1`, `profileId`, `profileLabel`, `revision`, `updatedAt`, `records`, `conflicts`; each record has `content`, `fingerprint`, `sources`. Preserve actual runtime contract and validate existing JSON. Do not force conceptual types in earlier docs onto saved files. Rebuild derived indexes/validation on load; do not persist results, working XML, context selection/preview state or raw source paths in the repository. Explicitly exported, authorized context packages are separate files. If a schema change is genuinely required, add explicit validated migration preserving records, trust/coverage and original file. No database, new runtime, VS Code API or network. UI refactor is limited to the approved §11.4 workspace. Proposed modules adapt to repo: `catalog/lookup`, `referenceValidation`, `schemaOverlay`, `contextPackage`, shared HTML state and issue panel. Keep common parser compatible with the extension without adding extension features.
+
+### 11.4 Unified repository workspace — v0.2.2 (current increment)
+
+The standalone viewer hosts one tab strip with working and reference views. The working view stays mounted when a reference tab is active. The shell owns the active repository, selected context IDs, and reference tabs. The catalog controller owns file requests, approval dialogs and snapshot transactions. Tree groups and direct-use lookups are rebuilt from validated canonical definitions and scoped occurrence indexes. Profile switches clear reference selection, and revised records invalidate affected child tabs. The original XML editor remains isolated from reference schemas.
+
+WORKSPACE_DESIGN_SPEC.md defines exact layout, interactions and WS-01–18. Replace separate full-page mode toggles with one shared shell, not a rewrite. The approved scope is one working document and multiple reference/working-object tabs. Preserve current XML editor, viewer and validation components. Proposed module boundaries adapt to actual source: `workspace/WorkspaceShell`, `RepositoryTree`, `ObjectTabs`, `Inspector`, `ProblemsDrawer`; `catalog/treeProjection`, `catalog/relationshipIndex` and existing lookup/validation/context functions. No new UI framework required.
+
+```text
+Approved catalog snapshot (canonical typed records, existing JSON)
+  -> scoped identity index + forward/reverse reference index
+  -> derived tree groups + canonical record views
+Working XML (original DOM/bytes + existing view model/editor)
+  -> working references + validation/readonly schema overlay
+Both models -> single HTML workspace -> active tab + inspector + problems
+Approved imports only -> transaction -> new catalog revision -> refresh indexes/checks
+```
+
+Keep one app-level reference state; tab keys include source kind, exact scoped record or working object identity and relevant version. Track per-tab selection/viewport separately from original DOM editor state. Invalidation on profile/revision/document changes cannot silently rebind stale tabs or checks. Profile changes never modify working XML; working XML replacement preserves catalog. No automatic writes; derived tree/indexes and UI state in memory only. Explicit dirty guards for working and reference modifications. Derived group and unresolved reference are not trusted definition kinds. Use actual record IDs for context, where-used and issue navigation, not displayed labels.
+
+Audit extraction/roundtrip first. Observed compiled v0.2.1 project branch maps `DIJobRef` to null names; authorized reference XML has direct `DIJobRef/@name` (21 references across two projects). Repair extraction subject to existing allowlist, test explicit member links/unresolved cases and document observed path. Old snapshots lack these values: require approved reimport rather than guessing. Validate table qualified identity/field order, coverage and safe expression representation, step/node/edge retention and provenance. Keep flat canonical JSON schemaVersion 1 when possible; no nesting duplicates solely for display, no automatic migration or redaction relaxation. Rebuild direct reverse reference index per approved revision; separate exact resolved occurrences, missing/ambiguous and unsupported. Direct where-used uses same resolver as validation/context. No transitive lineage.
+
+Desktop shell uses resizable/collapsible independently scrolling panes, tree and real tabbed canvas/inspectors; keyboard and narrower viewport behavior per workspace spec. Lazy tree expansion and bounded search/where-used views; measure before adding dependencies. Keep same single-file packaging/CSP, existing browser storage rules, no catalog integration into VS Code. Acceptance requires actual built UI visual inspection with synthetic fixtures in addition to functional regression tests; report blocked browser/screenshot gates explicitly.
 
 ## 12. Test architecture and performance
 
@@ -354,10 +375,11 @@ Execute RR-01–20 in METADATA_CATALOG_SPEC.md and retain MC regressions. Test b
 | 0.1.3 | Limited editor, reset, Save As | FR-15–20; native isolated validation for each supported pattern; otherwise keep read-only |
 | 0.1.4 | Linked read-only VS Code preview | VSCODE_EXTENSION_SPEC.md; initial user trial reported, full acceptance unverified |
 | 0.2.0 | Trusted local catalog (HTML-first) | Existing foundation; MC-01–16 regression |
-| 0.2.1 | Repository-driven development (HTML only) | Current; RR-01–20, active reference checks, context and approved updates |
+| 0.2.1 | Repository-driven development (HTML only) | Existing build; RR-01–20 regressions |
+| 0.2.2 | Unified repository workspace and direct where-used | Current; WS-01–18 + RR/MC regressions |
 
-Later work: where-used and object dependencies (0.2.2), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). Keep UI simple; no refactor for hypothetical future features.
+Later work: further dependency analysis (0.2.3), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). Keep UI simple; no refactor for hypothetical future features.
 
 ## 14. Known limitations and open decisions
 
-Native SAP and managed-browser acceptance remain pending. The repository acceptance report in METADATA_CATALOG_SPEC.md records the automated workflow, compatibility, and performance results. Reopen the downloaded snapshot to verify persistence. Project membership identity, custom-function binding, explicit joins, GROUP BY, parallel and conditional variants, and downstream metadata synchronization still require approved XML evidence. Source table metadata can be missing. The canvas generates its own layout. PRD.md governs product scope and BODS_XML_SPEC.md governs observed XML evidence.
+Native SAP import and managed-browser acceptance are not evidenced in the supplied documents. User reports initial VS Code extension usage is satisfactory; full acceptance and actual repository implementation are not independently verified in this revision. The supplied v0.2.0 JSON demonstrates saved metadata; full import/save/reopen, graph, security, performance and managed-browser acceptance are unverified. Repository integration and context/validation tests are pending implementation. Browser download completion and arbitrary file access are not guaranteed; explicit reopen is required to verify persistence. Complete Project membership, explicit joins, GROUP BY, parallel/conditional variants, expression typing and downstream metadata synchronization remain fixture-driven investigations. Source table metadata can be missing. Layout is generated, not native Designer coordinates. Library versions, corporate approvals (including VSIX installation), deployment testing, supported edit grammar and performance must be confirmed. This architecture defines proposed choices; `PRD.md` governs product scope and `BODS_XML_SPEC.md` governs observed XML evidence. Update all affected documents/tests when changing a verified assumption.

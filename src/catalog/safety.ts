@@ -6,6 +6,7 @@ export const MAX_FILES = 24;
 export const MAX_JSON_BYTES = 64 * 1024 * 1024;
 export const MAX_RECORDS = 20_000;
 export const MAX_DEPTH = 48;
+export const catalogIndexName = /^Index [1-9]\d{0,5}(?: \(unique\))?$/;
 
 const sensitive = /password|passwd|credential|secret|token|api[_-]?key|connection[_-]?string|endpoint|(?:^|[\s_-])jdbc(?:$|[\s_-])|__proto__|(?:^|[\s_-])constructor(?:$|[\s_-])/i;
 const sqlText = /\b(?:select\b.+\bfrom|insert\s+into|delete\s+from|update\s+\S+\s+set|(?:alter|drop|create|truncate)\s+table)\b/i;

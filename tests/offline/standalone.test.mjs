@@ -143,7 +143,7 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await waitFor(() => within('.expression') === 'rtrim_blanks(SRC_ORDERS.CUSTOMER_NAME)');
     row('Datastores');
-    await waitFor(() => within('.tree-scroll').includes('DS_DEMO'));
+    await waitFor(() => within('.working-tree-scroll').includes('DS_DEMO'));
     row('DS_DEMO', 'dblclick');
     await waitFor(() => within('main h2') === 'DS_DEMO');
     assert.match(within('main'), /Tables \(2\)/);
@@ -340,7 +340,7 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
       assert.fail(`Expected ${selector} ${pattern ?? ''}. ${text('.load-error')}`);
     };
     const click = label => {
-      const button = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === label);
+      const button = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === label || e.getAttribute('aria-label') === label);
       assert.ok(button, label);
       assert.equal(button.disabled, false, label);
       button.click();
@@ -375,8 +375,9 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     app.select('Select local XML', ['working.xml', original]);
     await app.wait('.file-link', /working.xml/);
     await app.wait('.repository-bar', /Reference checks not run/);
-    app.click('Metadata Catalog');
     await app.wait('.catalog-status', /No catalog open/);
+    app.click('Manage Repository');
+    await app.wait('.manage-menu');
     app.click('New Catalog');
     await app.wait('.catalog-dialog[open]');
     app.value('.catalog-dialog input:not([type=checkbox])', 'Synthetic DEV');
@@ -403,27 +404,27 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     app.attest();
     app.click('Approve Selected Changes');
     await app.wait('.catalog-status', /Revision 1/);
-    app.value('.catalog-list input', 'DISPLAY_NAME');
+    app.value('.repo-search input', 'DISPLAY_NAME');
     await app.wait('.catalog-results', /DISPLAY_NAME/);
     app.document.querySelector('.catalog-results button').click();
-    await app.wait('.catalog-object .expression', /^ITEM.SHORT_NAME$/);
-    assert.equal(app.document.querySelector('.catalog-object .mapping-editor'), null);
+    await app.wait('.repository-object .expression', /^ITEM.SHORT_NAME$/);
+    assert.equal(app.document.querySelector('.repository-object .mapping-editor'), null);
     app.click('Back to DF_CATALOG');
-    await app.wait('.catalog-object [data-edge]');
-    assert.equal(app.document.querySelectorAll('.catalog-object [data-edge]').length, 2);
-    app.click('XML Explorer');
+    await app.wait('.repository-object [data-edge]');
+    assert.equal(app.document.querySelectorAll('.repository-object [data-edge]').length, 2);
     assert.equal(app.text('.file-link'), 'working.xml');
-    app.click('Metadata Catalog');
+    assert.equal(app.document.querySelectorAll('.workspace-root').length, 2);
+    assert.equal(app.document.querySelector('.product-modes'), null);
 
     let blob, filename;
     app.window.URL.createObjectURL = () => { throw new Error('Synthetic blocked download.'); };
-    app.click('Save Catalog As JSON');
+    app.click('Save Repository');
     await app.wait('.load-error', /did not start the download/i);
     assert.doesNotMatch(app.text('.catalog-status'), /Export requested/);
     app.window.URL.createObjectURL = value => { blob = value; return 'blob:catalog-test'; };
     app.window.URL.revokeObjectURL = () => {};
     app.window.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
-    app.click('Save Catalog As JSON');
+    app.click('Save Repository');
     await app.wait('.catalog-status', /disk save unverified/);
     assert.equal(app.dirty(), true);
     const downloaded = await new Promise(resolve => {
@@ -433,13 +434,14 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     });
     assert.match(filename, /^BODS_Catalog_.*_r1\.json$/);
     assert.doesNotMatch(downloaded.toString(), /<DataIntegratorExport|originalBytes|WITHHELD_PASSWORD/);
+    app.click('Manage Repository');
+    await app.wait('.manage-menu');
     app.click('Export Backup');
     await app.wait('.catalog-banner', /Backup download requested/);
     assert.match(filename, /_backup\.json$/);
 
     const moved = start(new URL('elsewhere/BODS_Explorer.html', htmlUrl).href);
-    await moved.wait('.product-modes');
-    moved.click('Metadata Catalog');
+    await moved.wait('.unified-grid');
     await moved.wait('.catalog-status', /No catalog open/);
     moved.select('Select catalog JSON', [filename, downloaded]);
     await moved.wait('.catalog-dialog', /Synthetic DEV/);
@@ -447,16 +449,19 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     moved.click('Open Approved Catalog');
     await moved.wait('.catalog-status', /Reopened snapshot/);
     assert.equal(moved.dirty(), false);
-    moved.value('.catalog-list input', 'DISPLAY_NAME');
+    moved.value('.repo-search input', 'DISPLAY_NAME');
     await moved.wait('.catalog-results', /DISPLAY_NAME/);
     moved.document.querySelector('.catalog-results button').click();
-    await moved.wait('.catalog-object .expression', /^ITEM.SHORT_NAME$/);
+    await moved.wait('.repository-object .expression', /^ITEM.SHORT_NAME$/);
     moved.select('Select catalog JSON', ['invalid.json', Buffer.from('{"schemaVersion":123}')]);
     await moved.wait('.load-error', /schema version/);
     assert.match(moved.text('.catalog-status'), /Revision 1/);
     moved.window.confirm = () => true;
+    moved.click('Manage Repository');
+    await moved.wait('.manage-menu');
     moved.click('Clear Profile');
     await moved.wait('.catalog-status', /Revision 2.*0 definitions/);
+    assert.equal(moved.document.querySelector('.repository-object'), null);
     moved.select('Select backup JSON', [filename, downloaded]);
     await moved.wait('.catalog-dialog', /Review backup merge/);
     moved.attest();
@@ -465,14 +470,20 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     assert.doesNotMatch(moved.text('.catalog-status'), /· 0 definitions/);
 
     // Prepare context from the reopened profile before opening a working export.
-    moved.click('Prepare AI Context');
+    moved.click('Clear');
+    await moved.wait('button[aria-label="Expand DS_EXAMPLE"]');
+    moved.document.querySelector('button[aria-label="Expand DS_EXAMPLE"]').click();
+    await moved.wait('button[aria-label="Expand LAB"]');
+    moved.document.querySelector('button[aria-label="Expand LAB"]').click();
+    await moved.wait('.repo-tree', /ITEMS/);
+    moved.click('ITEMS');
+    await moved.wait('.repository-columns', /SHORT_NAME.*VARCHAR/);
+    moved.click('Where Used');
+    await moved.wait('.repository-object', /1 resolved occurrences across 1 definitions/);
+    moved.click('Add to AI Context');
+    await moved.wait('.toolbar', /Prepare AI Context \(1\)/);
+    moved.click('Prepare AI Context (1)');
     await moved.wait('.context-dialog[open]');
-    moved.value('.context-dialog input:not([type=checkbox])', 'ITEMS');
-    await moved.wait('.context-results', /ITEMS/);
-    const tableChoice = [...moved.document.querySelectorAll('[aria-label="Approved definitions"] label')]
-      .find(row => row.textContent.includes('LAB / ITEMS'));
-    assert.ok(tableChoice);
-    tableChoice.querySelector('input').click();
     moved.click('Preview Context JSON');
     await moved.wait('.context-json', /"packageKind": "bods-reference-context"/);
     assert.equal(moved.document.querySelector('.context-dialog .primary').disabled, true);
@@ -496,10 +507,9 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     await moved.wait('.load-error', /reference context package/);
     assert.match(moved.text('.catalog-status'), /Revision 3/);
 
-    moved.click('XML Explorer');
     moved.select('Select local XML', ['working.xml', Buffer.from(split)]);
-    await moved.wait('.repository-bar', /Synthetic DEV.*r3.*check results/);
-    moved.click('Reference Checks');
+    await moved.wait('.repository-bar', /Synthetic DEV.*Revision 3.*check results/);
+    moved.document.querySelector('.problems-drawer header button').click();
     await moved.wait('.reference-issues', /not registered/);
     moved.value('.reference-issues input', 'ITEM.SHORT_NAME');
     await moved.wait('.reference-issues li', /ITEM.SHORT_NAME/);
@@ -507,7 +517,17 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     await moved.wait('.query-workspace .reference-provenance', /Synthetic DEV.*r3/);
     assert.match(moved.text('.query-workspace'), /FULL_NAME/);
     assert.equal(moved.document.querySelector('.mapping-editor button')?.disabled, true);
-    moved.click('Reference Checks');
+    moved.click('CLEAN_NAME');
+    await moved.wait('.mapping-title strong', /^CLEAN_NAME$/);
+    moved.click('Inspect registered definition');
+    await moved.wait('.repository-object h2', /^ITEMS$/);
+    moved.click('Close reference tab ITEMS');
+    const queryTab = [...moved.document.querySelectorAll('.object-tab button:first-child')]
+      .find(button => button.title.startsWith('Working XML') && button.textContent.includes('QR_NAMES'));
+    assert.ok(queryTab);
+    queryTab.click();
+    await moved.wait('.working-object:not([hidden]) .mapping-title strong', /^CLEAN_NAME$/);
+    moved.document.querySelector('.problems-drawer header button').click();
     await moved.wait('.reference-issues input');
     moved.value('.reference-issues input', 'LISTING');
     await moved.wait('.reference-issues', /not registered.*LISTING/);
@@ -518,20 +538,22 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     moved.attest();
     moved.click('Approve Selected Changes');
     await moved.wait('.catalog-status', /Revision 4/);
-    moved.click('XML Explorer');
-    await moved.wait('.repository-bar', /Synthetic DEV.*r4.*check results/);
+    await moved.wait('.repository-bar', /Synthetic DEV.*Revision 4.*check results/);
     moved.value('.reference-issues input', 'LISTING');
     await moved.wait('.reference-issues li', /matched.*LISTING/);
     moved.click('Open reference record');
-    await moved.wait('.catalog-object h2', /LISTING/);
-    moved.click('XML Explorer');
-    await moved.wait('.query-workspace .reference-provenance', /r4/);
+    await moved.wait('.repository-object h2', /LISTING/);
+    const workingQuery = [...moved.document.querySelectorAll('.object-tab button:first-child')]
+      .find(button => button.title.startsWith('Working XML') && button.textContent.includes('QR_NAMES'));
+    assert.ok(workingQuery);
+    workingQuery.click();
+    await moved.wait('.working-object:not([hidden]) .query-workspace .reference-provenance', /r4/);
+    assert.equal(moved.text('.working-object .mapping-title strong'), 'CLEAN_NAME');
     moved.select('Select local XML', ['another.xml', await fixture('calls')]);
     await moved.wait('.file-link', /^another.xml$/);
-    await moved.wait('.repository-bar', /Synthetic DEV.*r4.*check results/);
+    await moved.wait('.repository-bar', /Synthetic DEV.*Revision 4.*check results/);
     assert.equal(moved.text('.file-link'), 'another.xml');
-    moved.click('Manage Repository');
-    moved.click('Save Catalog As JSON');
+    moved.click('Save Repository');
     await moved.wait('.catalog-status', /Export requested for revision 4/);
     const updated = await new Promise(resolve => {
       const reader = new moved.window.FileReader();
@@ -540,8 +562,7 @@ test('catalog import, approval, downloads and JSON-only reopen in a fresh offlin
     });
     assert.equal(JSON.parse(updated).revision, 4);
     const reopened = start(new URL('next-session/BODS_Explorer.html', htmlUrl).href);
-    await reopened.wait('.product-modes');
-    reopened.click('Metadata Catalog');
+    await reopened.wait('.unified-grid');
     reopened.select('Select catalog JSON', [contextDownload, updated]);
     await reopened.wait('.catalog-dialog', /Revision 4/);
     reopened.attest();

@@ -45,6 +45,8 @@ Unsupported definitions remain present in DOM and represented in an appropriate 
 
 Observed `DIJob` and `DIWorkflow` definitions have a `name` attribute. `DISteps` contains execution steps. `DICallStep/@calledObjectType` is `Workflow` or `Dataflow` in the inspected samples; `@name` refers to the corresponding definition. The primary Job calls three Dataflows directly; no Workflow or Project definition is included. Secondary Job calls one Workflow under Try; that Workflow contains seven Dataflow calls and intervening scripts.
 
+The workspace specification records 21 direct `DIProject/DIJobRef/@name` occurrences across two Projects in the larger export. v0.2.2 retains safe, exact Job names at that path and resolves them by kind and name. Membership gives no execution order or proof of deployment. Older snapshots can contain null names. The original approved export is needed to recover them. Synthetic tests cover named, missing, and withheld membership as well as references to a Job defined in another export.
+
 Synthetic outline (not an import artifact):
 
 ```xml

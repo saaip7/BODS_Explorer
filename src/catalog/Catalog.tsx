@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { XmlInputError } from '../bods/parse.ts';
-import { CatalogBrowser } from './CatalogBrowser.tsx';
+import type { ReactNode } from 'react';
 import { extractCatalog } from './extract.ts';
 import type { Extraction } from './extract.ts';
 import { MAX_BATCH_BYTES, MAX_FILES, MAX_JSON_BYTES, MAX_XML_BYTES, safeName } from './safety.ts';
@@ -19,10 +19,22 @@ const yieldToBrowser = () => new Promise<void>(resolve => setTimeout(resolve, 0)
 const mib = (value: number) => (value / 1024 ** 2).toFixed(1);
 const REVIEW_PAGE = 25;
 
-export function Catalog({ state, onSnapshot, target }: {
+export interface CatalogCommands {
+  locked: boolean;
+  create: () => void;
+  open: () => void;
+  importXml: () => void;
+  save: () => void;
+  backup: () => void;
+  restore: () => void;
+  remove: (id?: string) => void;
+  status: ReactNode;
+  feedback: ReactNode;
+}
+export function Catalog({ state, onSnapshot, children: render }: {
   state?: Snapshot;
   onSnapshot: (snapshot: Snapshot) => void;
-  target?: { id: string; sequence: number };
+  children: (commands: CatalogCommands) => ReactNode;
 }) {
   const current = useRef<Snapshot | undefined>(undefined);
   const baseline = useRef<Snapshot | undefined>(undefined);
@@ -246,33 +258,26 @@ export function Catalog({ state, onSnapshot, target }: {
   const pageCount = Math.max(1, Math.ceil(groups.length / REVIEW_PAGE));
   const counts = new Map<string, number>();
   for (const group of groups) counts.set(group.status, (counts.get(group.status) ?? 0) + 1);
-  return <section className="catalog-shell" aria-label="Metadata Catalog">
-    <div className="catalog-toolbar">
-      <button className="button secondary" disabled={locked} onClick={() => { setProfileLabel(''); review({ kind: 'new' }); }}>New Catalog</button>
-      <button className="button secondary" disabled={locked} onClick={() => json.current?.click()}>Open Catalog JSON</button>
-      <button className="button primary" disabled={locked || !state} onClick={() => xml.current?.click()}>Import Trusted XML</button>
-      <button className="button secondary" disabled={locked || !state} onClick={() => void download(false)}>Save Catalog As JSON</button>
-      <button className="button secondary" disabled={locked || !state} onClick={() => void download(true)}>Export Backup</button>
-      <button className="button secondary" disabled={locked || !state} onClick={() => backup.current?.click()}>Restore / Merge Backup</button>
-      <button className="button secondary" disabled={locked || !state || !state.records.length && !state.conflicts.length}
-        onClick={() => void remove()}>Clear Profile</button>
-      <input type="file" ref={xml} accept=".xml,application/xml,text/xml" aria-label="Select approved XML files" multiple hidden onChange={importXml} />
-      <input type="file" ref={json} accept=".json,application/json" aria-label="Select catalog JSON" hidden onChange={event => void loadJson(event, false)} />
-      <input type="file" ref={backup} accept=".json,application/json" aria-label="Select backup JSON" hidden onChange={event => void loadJson(event, true)} />
-    </div>
-    <div className="catalog-status">
+  const status = <div className="catalog-status">
       <strong>{state?.profileLabel ?? 'No catalog open'}</strong>
       {state && <span>Revision {state.revision} · {state.records.length} definitions · {state.conflicts.length} conflicts ·
         {dirty ? ' Changes in memory' : ' Reopened snapshot'}{requested !== undefined && ` · Export requested for revision ${requested} (disk save unverified)`}</span>}
-    </div>
+    </div>;
+  const feedback = <>
     {progress && !pending && <div className="catalog-banner" role="status">{progress} {canCancel &&
       <button className="tool-button" onClick={cancelImport}>Cancel Import</button>}</div>}
     {error && !pending && <p className="load-error" role="alert">{error}</p>}
     {notice && <p className="catalog-banner" role="status">{notice}</p>}
-    {state ? <CatalogBrowser key={state.profileId} snapshot={state} locked={locked} remove={key => void remove(key)} target={target} /> :
-      <main className="start-view"><div className="empty-state"><h2>Local Metadata Catalog</h2>
-        <p>Create a profile for approved BODS metadata or reopen a previously saved catalog JSON.</p>
-      </div></main>}
+    </>;
+  return <>
+    {render({
+      locked, status, feedback, create: () => { setProfileLabel(''); review({ kind: 'new' }); },
+      open: () => json.current?.click(), importXml: () => xml.current?.click(), save: () => void download(false),
+      backup: () => void download(true), restore: () => backup.current?.click(), remove: key => void remove(key),
+    })}
+    <input type="file" ref={xml} accept=".xml,application/xml,text/xml" aria-label="Select approved XML files" multiple hidden onChange={importXml} />
+    <input type="file" ref={json} accept=".json,application/json" aria-label="Select catalog JSON" hidden onChange={event => void loadJson(event, false)} />
+    <input type="file" ref={backup} accept=".json,application/json" aria-label="Select backup JSON" hidden onChange={event => void loadJson(event, true)} />
     {pending && <dialog className="review catalog-dialog" ref={dialog} onCancel={event => { event.preventDefault(); if (!progress) setPending(undefined); }}>
       {pending && <>
         <h2>{pending.kind === 'new' ? 'Create profile' : pending.kind === 'open' ? 'Approve catalog snapshot'
@@ -329,5 +334,5 @@ export function Catalog({ state, onSnapshot, target }: {
         </div>
       </>}
     </dialog>}
-  </section>;
+  </>;
 }

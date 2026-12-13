@@ -178,7 +178,7 @@ test('standalone HTML, repository development workflow and XML editing work offl
     await clickButton('WHERE');
     await waitFor('document.querySelector(".expression")?.textContent.includes("SRC_ORDERS.ORDER_ID > 0")');
     await clickRow('Datastores');
-    await waitFor('document.querySelector(".tree-scroll").textContent.includes("DS_DEMO")');
+    await waitFor('document.querySelector(".working-tree-scroll").textContent.includes("DS_DEMO")');
     await clickRow('DS_DEMO', 'dblclick');
     await waitFor('document.querySelector("main h2")?.textContent === "DS_DEMO"');
     assert.ok(await evaluate('document.querySelector("main").textContent.includes("Tables (2)")'));
@@ -229,7 +229,8 @@ test('standalone HTML, repository development workflow and XML editing work offl
     await page('Page.reload');
     await waitFor('document.querySelector("main h2")?.textContent === "Open a BODS XML export"');
 
-    await clickButton('Metadata Catalog');
+    await clickButton('Manage Repository');
+    await waitFor('!!document.querySelector(".manage-menu")');
     await clickButton('New Catalog');
     const setValue = (selector, value) => evaluate(`(() => {
       const input = document.querySelector(${JSON.stringify(selector)});
@@ -246,11 +247,11 @@ test('standalone HTML, repository development workflow and XML editing work offl
     await evaluate('document.querySelector(".catalog-attest input").click()');
     await clickButton('Approve Selected Changes');
     await waitFor('document.querySelector(".catalog-status").textContent.includes("Revision 1")');
-    await setValue('.catalog-list input', 'DF_CATALOG');
-    await evaluate('[...document.querySelectorAll(".catalog-results button")].find(button => button.querySelector("strong").textContent === "DF_CATALOG").click()');
-    await waitFor('document.querySelectorAll(".catalog-object .canvas [data-edge]").length === 2');
+    await setValue('.repo-search input', 'DF_CATALOG');
+    await evaluate('[...document.querySelectorAll(".catalog-results button")].find(button => button.querySelector("strong")?.textContent === "DF_CATALOG").click()');
+    await waitFor('document.querySelectorAll(".repository-object .canvas [data-edge]").length === 2');
     assert.equal(await evaluate('window.isSecureContext && !!crypto.subtle'), true);
-    await clickButton('Save Catalog As JSON');
+    await clickButton('Save Repository');
     const downloadedCatalog = async () => (await readdir(profile)).find(name => /^BODS_Catalog_.*_r1\.json$/.test(name));
     for (let i = 0; i < 100 && !await downloadedCatalog(); i++) await delay(100);
     const filename = await downloadedCatalog();
@@ -273,8 +274,7 @@ test('standalone HTML, repository development workflow and XML editing work offl
       for (let i = 0; i < 100; i++) { if (await freshEval(expression)) return; await delay(50); }
       assert.fail(`Relocated offline HTML did not satisfy ${expression}`);
     };
-    await freshWait('!!document.querySelector(".product-modes") && !navigator.onLine');
-    await freshEval('document.querySelector(".product-modes button:nth-child(2)").click()');
+    await freshWait('!!document.querySelector(".unified-grid") && !navigator.onLine');
     await freshWait('document.querySelector(".catalog-status").textContent.includes("No catalog open")');
     const { root } = await newPage('DOM.getDocument');
     const { nodeId } = await newPage('DOM.querySelector', { nodeId: root.nodeId, selector: '[aria-label="Select catalog JSON"]' });
@@ -283,19 +283,40 @@ test('standalone HTML, repository development workflow and XML editing work offl
     await freshEval('document.querySelector(".catalog-attest input").click()');
     await freshEval('document.querySelector(".catalog-dialog .primary").click()');
     await freshWait('document.querySelector(".catalog-status").textContent.includes("Reopened snapshot")');
-    await freshEval('[...document.querySelectorAll(".catalog-results button")].find(button => button.querySelector("strong").textContent === "DF_CATALOG").click()');
-    await freshWait('document.querySelectorAll(".catalog-object .canvas [data-edge]").length === 2');
+    await freshEval('[...document.querySelectorAll("[data-repo-row]")].find(button => button.textContent.includes("Data Flows")).click()');
+    await freshWait('[...document.querySelectorAll("[data-repo-row]")].some(button => button.textContent.trim() === "DF_CATALOG")');
+    await freshEval('[...document.querySelectorAll("[data-repo-row]")].find(button => button.textContent.trim() === "DF_CATALOG").click()');
+    await freshWait('document.querySelectorAll(".repository-object .canvas [data-edge]").length === 2');
     const clickFresh = label => freshEval(`[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})?.click()`);
     const freshInput = async (selector, files) => {
       const { root: pageRoot } = await newPage('DOM.getDocument');
       const { nodeId: inputId } = await newPage('DOM.querySelector', { nodeId: pageRoot.nodeId, selector });
       await newPage('DOM.setFileInputFiles', { nodeId: inputId, files });
     };
+    const captureFresh = async name => {
+      await newPage('Page.enable');
+      const { data } = await newPage('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(profileDirectory, name), Buffer.from(data, 'base64'));
+    };
+    const viewports = [[1440, 900], [1280, 800], [1024, 768]];
+    for (const [width, height] of viewports) {
+      await newPage('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      assert.ok(await freshEval('document.documentElement.scrollWidth <= innerWidth && document.querySelectorAll(".workspace-root").length === 2 && !document.querySelector(".product-modes")'));
+      await captureFresh(`workspace-dataflow-${width}.png`);
+    }
+    await newPage('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await freshEval('document.querySelector(`[aria-label="Expand DS_EXAMPLE"]`).click()');
+    await freshWait('!!document.querySelector(`[aria-label="Expand LAB"]`)');
+    await freshEval('document.querySelector(`[aria-label="Expand LAB"]`).click()');
+    await freshEval('[...document.querySelectorAll("[data-repo-row]")].find(button => button.querySelector(".tree-name")?.textContent === "ITEMS").click()');
+    await freshWait('!!document.querySelector(".repository-columns")');
+    await captureFresh('workspace-table.png');
     await clickFresh('Prepare AI Context');
     await freshWait('!!document.querySelector(".context-dialog[open]")');
     await freshEval('[...document.querySelectorAll(".context-results label")].find(row => row.textContent.includes("DF_CATALOG")).querySelector("input").click()');
     await clickFresh('Preview Context JSON');
     await freshWait('document.querySelector(".context-json")?.textContent.includes("bods-reference-context")');
+    await captureFresh('workspace-context.png');
     await freshEval('document.querySelector(".context-dialog .catalog-attest input").click()');
     await clickFresh('Download Context JSON');
     const aiPackage = 'BODS_Reference_Context_r1.json';
@@ -304,7 +325,6 @@ test('standalone HTML, repository development workflow and XML editing work offl
     assert.equal(contextData.packageKind, 'bods-reference-context');
     assert.ok(contextData.definitions.some(def => def.name === 'DF_CATALOG'));
     await clickFresh('Close context');
-    await clickFresh('XML Explorer');
     const workingPath = join(profile, 'rr-working.xml');
     const approvedPath = join(profile, 'rr-approved.xml');
     const example = await readFile(fixture('reference-only'), 'utf8');
@@ -312,20 +332,19 @@ test('standalone HTML, repository development workflow and XML editing work offl
     await writeFile(approvedPath, '<DataIntegratorExport><DIDatabaseDatastore name="DS_EXAMPLE"/><DITable name="LISTING" datastore="DS_EXAMPLE" owner="LAB"><DIColumn name="DISPLAY_NAME" datatype="VARCHAR" size="40"/></DITable></DataIntegratorExport>');
     await freshInput('[aria-label="Select local XML"]', [workingPath]);
     await freshWait('document.querySelector(".repository-bar").textContent.includes("check results")');
-    await clickFresh('Reference Checks');
+    await freshEval('document.querySelector(".problems-drawer header button").click()');
     await freshWait('document.querySelector(".reference-issues")?.textContent.includes("ITEM.SHORT_NAME")');
+    await captureFresh('workspace-validation.png');
     await freshEval('[...document.querySelectorAll(".reference-issues li")].find(row => row.textContent.includes("ITEM.SHORT_NAME")).querySelector("button").click()');
     await freshWait('document.querySelector(".query-workspace .reference-provenance")?.textContent.includes("r1")');
-    await clickFresh('Manage Repository');
     await freshInput('[aria-label="Select approved XML files"]', [approvedPath]);
     await freshWait('!!document.querySelector(".catalog-dialog[open]")');
+    await captureFresh('workspace-import-review.png');
     await freshEval('document.querySelector(".catalog-attest input").click()');
     await clickFresh('Approve Selected Changes');
     await freshWait('document.querySelector(".catalog-status")?.textContent.includes("Revision 2")');
-    await clickFresh('XML Explorer');
     await freshWait('document.querySelector(".query-workspace .reference-provenance")?.textContent.includes("r2")');
-    await clickFresh('Manage Repository');
-    await clickFresh('Save Catalog As JSON');
+    await clickFresh('Save Repository');
     const revised = filename.replace('_r1.json', '_r2.json');
     for (let i = 0; i < 100 && !(await readdir(profile)).includes(revised); i++) await delay(100);
     await freshInput('[aria-label="Select catalog JSON"]', [join(profile, revised)]);

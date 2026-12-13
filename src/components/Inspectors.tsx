@@ -4,7 +4,7 @@ import { Copy, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { clauseNames, nodeLabels } from '../bods/types.ts';
 import type { ClauseName, Definition, Field, FlowNode, Property, SafeText, Step } from '../bods/types.ts';
-import { CatalogSchemaNote, ReferenceIndicator, useReference } from '../repository/presentation.tsx';
+import { CatalogSchemaNote, InspectRegisteredDefinition, ReferenceIndicator, useReference } from '../repository/presentation.tsx';
 
 export function fieldType(field: Field): string {
   const type = field.datatype ?? 'Unknown';
@@ -105,6 +105,7 @@ export function QueryInspector({ node, flow, definitions, initialField, initialC
               {source
                 ? <><button className="inline-link" onClick={() => open(source.id)}>{source.label} <ExternalLink size={12} /></button>
                   <CatalogSchemaNote id={source.id} />
+                  <InspectRegisteredDefinition id={source.id} />
                   <Fields fields={overlay?.fields ?? exposedFields(source, definitions)} select={editing && !overlay ? i => {
                     session?.draft(address, input.label + '.' + exposedFields(source, definitions)[i]!.name);
                   } : undefined} /></>
@@ -211,6 +212,7 @@ export function NodeInspector({ node, definitions, open }: {
     <p className="object-type">{nodeLabels[node.kind]}</p><h3 className="inspector-title">{node.label}</h3>
     <ReferenceIndicator id={node.id} />
     <CatalogSchemaNote id={node.id} />
+    <InspectRegisteredDefinition id={node.id} />
     {node.kind === 'unknown' && <p className="callout">Unsupported transform <code>{node.tag}</code>.</p>}
     {ref && <>
       <Properties properties={[

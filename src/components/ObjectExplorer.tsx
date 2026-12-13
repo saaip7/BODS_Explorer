@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { definitionLabels, nodeLabels } from '../bods/types.ts';
 import type { Definition, ExplorerModel, Step } from '../bods/types.ts';
 import { groupBy } from './Inspectors.tsx';
+import type { WorkingProject } from '../catalog/hierarchy.ts';
 
 export interface Selection {
   key: string;
@@ -170,16 +171,24 @@ function TableRows({ tables, parent, tree }: { tables: Definition[]; parent: str
   });
 }
 
-export function ObjectExplorer({ filename, ...tree }: TreeState & { filename: string }) {
+export function ObjectExplorer({ filename, projects = [], ...tree }: TreeState & { filename: string; projects?: readonly WorkingProject[] }) {
+  const projectIds = new Set(projects.map(project => project.id));
   const labels = { job: 'Jobs', workflow: 'Workflows', dataflow: 'Dataflows', datastore: 'Datastores',
     table: 'Tables', fileFormat: 'File formats', scriptFunction: 'Functions', unknown: 'Unsupported definitions' } as const;
   const groups = Object.entries(labels).map(([kind, name]) => ({
-    kind, name, definitions: tree.model.definitions.filter((definition) => definition.kind === kind),
+    kind, name, definitions: tree.model.definitions.filter((definition) => definition.kind === kind && !projectIds.has(definition.id)),
   }));
   const root = { key: 'file', label: filename, type: 'XML export', canOpen: true };
   return (
     <ul className="tree">
       <Branch entry={root} tree={tree} initiallyOpen icon={<FileCode2 size={16} />}>
+        {!!projects.length && <Branch entry={{ key: 'Working projects', label: 'Projects', type: 'Definition group' }} tree={tree}>
+          {projects.map(project => <Branch key={project.id} tree={tree} entry={{ key: project.id, label: project.name,
+            type: 'Project', definitionId: project.id, canOpen: true }}>
+            {project.members.map((member, i) => <Leaf key={i} tree={tree} notice={member.id ? 'Link' : member.ambiguous ? 'Ambiguous' : 'Reference only'}
+              entry={{ key: `${project.id}/member/${i}`, label: member.name, type: 'Job reference', definitionId: member.id, canOpen: !!member.id }} />)}
+          </Branch>)}
+        </Branch>}
         {groups.map(({ kind, name, definitions }) => definitions.length > 0 && (
           <Branch key={name} entry={{ key: name, label: name, type: 'Definition group' }} tree={tree} initiallyOpen={kind === 'job' || kind === 'workflow' || kind === 'dataflow'} icon={<Folder size={15} />}>
             {kind === 'table' ? [...groupBy(definitions, (table) => table.datastore ?? 'Datastore unavailable')].map(([datastore, tables]) => {

@@ -98,6 +98,7 @@ export function canSelectVersion(current: Content | undefined, candidate: Conten
   };
   if (!retainsFields(current.fields, candidate.fields) || candidate.nodes.length < current.nodes.length
     || candidate.edges.length < current.edges.length
+    || current.kind === 'project' && candidate.members.length < current.members.length
     || current.coverage.structure === 'complete' && candidate.coverage.structure !== 'complete') return false;
   const byId = new Map(candidate.nodes.map(n => [n.id, n]));
   return current.nodes.every(node => {

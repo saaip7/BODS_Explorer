@@ -29,3 +29,11 @@ export function CatalogSchemaNote({ id }: { id: string }) {
     {' · '}{overlay.provenance} · Read-only
   </p>;
 }
+
+export function InspectRegisteredDefinition({ id }: { id: string }) {
+  const presentation = useReference();
+  const record = presentation?.result?.byObject.get(id)?.find(issue =>
+    issue.location.child === id && issue.status === 'matched' && issue.record && /^(Table|File format) · /.test(issue.title))?.record;
+  if (!presentation || !record) return null;
+  return <button className="inline-link" onClick={() => presentation.openRecord(record)}>Inspect registered definition</button>;
+}

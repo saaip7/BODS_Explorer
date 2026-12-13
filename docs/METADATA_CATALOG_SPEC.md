@@ -2,11 +2,11 @@
 
 | Item | Value |
 | --- | --- |
-| Specification revision | 2.0 — 13 December 2026 (repository-driven workflow; supersedes 1.1) |
-| Current implementation target | v0.2.1 |
-| Status | v0.2.1 implemented in the standalone HTML. See the repository acceptance results for pending checks |
+| Specification revision | 2.1 — 13 December 2026 (workspace integration; retains 2.0 contracts) |
+| Current implementation target | v0.2.2 |
+| Status | v0.2.1 build supplied; user-approved workspace redesign pending |
 | Host | Existing standalone HTML application, offline via file:// |
-| Companion documents | PRD.md rev 0.6, ARCHITECTURE.md rev 0.6, AGENTS.md, BODS_XML_SPEC.md, VSCODE_EXTENSION_SPEC.md |
+| Companion documents | PRD.md rev 0.7, ARCHITECTURE.md rev 0.7, AGENTS.md, BODS_XML_SPEC.md, VSCODE_EXTENSION_SPEC.md, WORKSPACE_DESIGN_SPEC.md |
 
 ## 1. Purpose
 
@@ -19,11 +19,12 @@ A reference repository is authoritative for approved imported metadata within it
 | Version | Scope |
 | --- | --- |
 | 0.2.0 (existing foundation) | Approved XML extraction, portable JSON, profile isolation, browse/search, graph reconstruction, import review, backup/restore/removal; retain MC-01–16 |
-| **0.2.1 (current)** | **Active reference repository throughout XML review, automatic scoped reference validation and schema fallback, selected AI context preparation, explicit approved post-validation updates** |
-| 0.2.2 | Reverse where-used, dependency analysis |
+| 0.2.1 (existing build; regression gates retained) | Active reference repository throughout XML review, automatic scoped reference validation and schema fallback, selected AI context preparation, explicit approved post-validation updates |
+| **0.2.2 (current)** | **Unified workspace, hierarchy, metadata fidelity audit/repair and direct where-used; see WORKSPACE_DESIGN_SPEC.md** |
+| 0.2.3 | Further dependency analysis |
 | 0.3+ | Advanced edits, comparison, lineage, impact analysis and builder |
 
-The essential selected AI context export formerly planned for 0.2.3 is included now. Deliver all v0.2.1 checkpoints together. No SAP/SQL connectivity, actual data rows, AI API/agent, automatic repository synchronization, database server, multi-user access, arbitrary filesystem access, visual XML creation, new native edit patterns, full expression compiler, new VSIX, or advanced lineage. Existing viewer, editor and export safeguards remain. JSON is not a lossless native XML representation.
+The essential selected AI context export formerly planned for 0.2.3 is included now. Retain all v0.2.1 capabilities and deliver all v0.2.2 workspace gates together. No SAP/SQL connectivity, actual data rows, AI API/agent, automatic repository synchronization, database server, multi-user access, arbitrary filesystem access, visual XML creation, new native edit patterns, full expression compiler, new VSIX, or advanced lineage. Existing viewer, editor and export safeguards remain. JSON is not a lossless native XML representation.
 
 ## 3. User workflow — repository setup and maintenance
 
@@ -53,9 +54,7 @@ The same HTML can explicitly open any authorized compatible catalog. JSON is a p
 
 ## 4. Interface — baseline and integrated workspace
 
-Preserve the existing browsing/management interface described below. Add an always-visible active repository status and access to Prepare AI Context / Reference Checks from the XML Explorer. Keep working XML and reference definitions distinct internally, but allow direct navigation between them. See §11.
-
-Reuse current HTML UI components and layout conventions. Retain the Metadata Catalog mode alongside XML Explorer; keep the current XML viewer/editor and its open tabs intact. No new VS Code view or command. Implement functional reference checks in this milestone; do not add placeholder advanced dependency/lineage tabs.
+**Current layout override:** WORKSPACE_DESIGN_SPEC.md is mandatory for v0.2.2. Replace separate XML/catalog pages with a single shell containing both roots, real object tabs, inspector and Problems drawer. Retain the reference contracts and existing viewer/editor below. The historical diagram illustrates repository grouping only; do not implement it as a separate page. Direct where-used is required; no placeholder advanced lineage tabs. No new VS Code view or command.
 
 ```text
 +------------------------------------------------------------------+
@@ -201,7 +200,7 @@ Keep `schemaVersion`, `profileId`, `revision`, safe provenance and coverage port
 - **Remove Object:** confirm selected definition; keep dependent definitions, recompute affected references as unresolved, no cascade deletion by default. Mark dirty and require a new JSON export to persist removal.
 - **Clear Profile:** confirm profile label and counts, clear selected in-memory snapshot and indexes. Warn about unsaved changes and explain that other profiles, original XML and prior downloaded files/backups are untouched. Users manage old copies themselves; no claim of secure deletion.
 
-## 11. v0.2.1 — Repository-driven ETL development (current implementation)
+## 11. v0.2.1 — Repository-driven ETL development (retained functional contract)
 
 ### 11.1 Daily workflow and activation
 
@@ -328,7 +327,7 @@ Test the approximately 2.5 MB datastore and 13 MB dataflow exports using authori
 
 ## 15. v0.2.1 functional acceptance — Repository-driven development
 
-These are the current release gates. MC-01–16 above remain regression requirements; do not treat previously generated artifacts as proof that all tests passed.
+These are retained regression gates. MC-01–16 above remain regression requirements; the current release additionally requires WS-01–18. Do not treat previously generated artifacts as proof that all tests passed.
 
 | ID | Acceptance test |
 | --- | --- |
@@ -355,25 +354,8 @@ These are the current release gates. MC-01–16 above remain regression requirem
 
 Use small synthetic fixtures for exact scopes, missing/partial schemas, template table coverage, duplicate definitions, changed/new local objects, same-name columns across inputs, cross-export missing workflow, unsupported AST, stale revision, failed import/download and context package tampering. Check prohibited secret-marker absence in snapshots/packages/logs/build and no mutations from validation/overlay. Run authorized compatibility files only in the approved environment. The supplied v0.2.0 saved catalog has schemaVersion 1, 20 records (12 tables, 4 file formats, 3 dataflows, 1 job), no database datastore/project/workflow definitions, 56 nodes and 48 edges across the 3 flows. It retains partial table coverage and omits standalone CABN/CAWN definitions; it is a useful compatibility and negative test, not a complete baseline of repository existence. Do not distribute its contents as a fixture. Verify exact identity counts, not only totals. Use a separate synthetic schemaVersion 1 fixture for development. No benchmarks or browser/native tests are asserted by this specification revision.
 
-## 16. Implementation sequence and handoff
+## 16. Current implementation sequence and handoff
 
-One release, not separately accepted partial deliveries:
+Follow WORKSPACE_DESIGN_SPEC.md revision 1.0: inspect existing source and baseline; audit and repair evidenced metadata extraction; derive canonical tree and relationship indexes; implement unified workspace and direct reference/working tabs; integrate context selection, checks, import/recheck and direct where-used; run all WS-01–18, RR-01–20 and MC-01–16 plus viewer/editor regressions. Existing snapshot format remains compatible; old missing fields require approved reimport. Do not loosen existing allowlists, native export gates or trust requirements. No advanced editing, transitive dependency analysis, lineage, AI API, database or new VSIX. Deliver actual offline build and visual/test evidence with blockers and limitations.
 
-1. Inspect actual repo, parser, catalog schema and existing v0.2.0 source/tests. Establish regression baseline and compatibility with portable saved JSON. Lift active catalog state to app level; retain existing UI and storage.
-2. Implement typed scoped lookup, working reference inventory, definition comparison, coverage-aware result states, automatic recheck lifecycle and read-only missing schema overlay. Add issue navigation and actionable missing prerequisites. Test no writes and stale invalidation.
-3. Implement selected context preparation/export with dependency review and safe transfer guardrails. Connect approved registration/update workflow and recheck. Keep repository management usable and existing edit policy unchanged.
-4. Complete RR-01–20 and relevant MC-01–16 regression tests; run actual single-file offline HTML, verify compatible JSON reopen and full development cycle, report actual test results, supported coverage, known limits and blockers. Do not claim native BODS validation or managed deployment success without evidence.
-
-**Definition of done:** I can initialize and save my approved BODS metadata once, explicitly reopen that same reference repository on a later session, select useful trusted definitions for AI generation and export the reviewed context, open generated XML and automatically see which dependencies match, which are missing/unverified, which definitions are new or changed, and where the issues are. I can inspect compatible catalog schemas without altering XML, correct or arrange required objects in native BODS, explicitly import approved definitions, recheck and save the revised reference repository. This complete before-generation / after-generation / approved-registration workflow works in the existing offline HTML; no database, server, additional runtime, AI connection or new VS Code extension. Preserve P0/P1 and native validation gates. No advanced editing, reverse where-used or lineage during this milestone.
-
-## v0.2.1 repository acceptance results
-
-| Coverage | Evidence and limitations |
-| --- | --- |
-| RR-01–03 | The frozen synthetic v0.2.0 snapshot reopens with its revision, provenance, records, coverage, and conflict summary intact. Bundled tests cover repository-first and working-file-first activation, mode switches, file replacement, and rechecks on approved import. The referenced saved corporate snapshot was unavailable in this checkout. |
-| RR-04–09 | Tests cover exact datastore, table, and file-format identities, typed Workflow and Data Flow calls, scoped Query operands, partial versus complete field evidence, conflicts, and new and changed working definitions. Project job reference occurrences lack an evidenced identity attribute. Custom function bindings and cross-call variables remain unverified, even when an exact-name function record is available for inspection. |
-| RR-10–13 | Tests cover read-only overlays, original bytes and DOM, edit eligibility, explicit local schema precedence, supported direct size/precision/nullability rules, view indicators, and navigation from findings to a working Query or approved reference. Unknown coercions and complex expressions require native review. |
-| RR-14–16 | Tests cover selected context, suggested dependencies, cycles and limits, exact package preview, explicit transfer approval, secret exclusion, stale and tampered reviews, and rejection of context packages by the repository loader. |
-| RR-17–18 and MC regressions | Bundled offline tests simulate approved registration. They cover recheck, a new revision, JSON reopen, catalog backup and restore, XML navigation, mapping changes, and export restrictions. No native validation was simulated as a pass. Extension packaging was outside this delivery. |
-| RR-19 | One Node/jsdom run with 1,002 synthetic records and two working documents measured roughly 5 s for import, 45 ms to index, 8 ms for search, 20 ms for both checks, and under 1 ms to preview a 2.5 KB context package. Sampled heap rose 129 MiB. The two large authorized exports and the secondary Workflow reference were unavailable. |
-| RR-20 | Typecheck, the standalone build, and automated tests ran. Edge exited during GPU initialization before the offline test page loaded. Real-browser file selection, downloads, and managed acceptance remain pending. The local primary XML passed the viewer, catalog round-trip, and reference checks. |
+**Definition of done:** The repository stays visible and active while developing XML. Datastores contain meaningful schema/table groups, actual Jobs and Data Flows open in reference tabs, all supported metadata is inspectable and provenance/coverage is visible. From a working XML reference issue I can inspect the exact registered schema and return to the original field, select real approved metadata for AI, inspect direct where-used, import missing approved definitions, recheck and save/reopen the same JSON repository. The prior before-generation/after-generation/approved-registration workflow remains intact. No automatic trust or native validity claim. See workspace spec for precise visual acceptance.

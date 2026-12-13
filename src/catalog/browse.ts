@@ -14,10 +14,17 @@ export function referenceName(ref: Reference | null) {
   return ref.kind === 'table' ? [ref.datastore, ref.owner, ref.name].map(name => name ?? 'Unknown').join(' / ') : ref.name ?? 'Unavailable name';
 }
 export interface Link {
+  id: string;
   ownerId: string;
   label: string;
+  role: string;
+  child?: string;
   reference: Reference | null;
   resolution: Resolution;
+}
+export function referenceKey(ref: Reference | null) {
+  if (!ref?.name || ref.kind === 'table' && (!ref.datastore || !ref.owner)) return undefined;
+  return JSON.stringify(ref.kind === 'table' ? ['table', ref.datastore, ref.owner, ref.name] : [ref.kind, ref.name]);
 }
 export interface Hit {
   id: string;
@@ -32,11 +39,11 @@ export function catalogLookup(snapshot: Snapshot) {
   const entries = new Map(snapshot.records.map(record => [identity(record.content), record]));
   const conflicts = new Map(snapshot.conflicts.map(conflict => [conflict.key, conflict]));
   function resolve(ref: Reference | null): Resolution {
-    if (!ref?.name || ref.kind === 'table' && (!ref.datastore || !ref.owner)) return { status: 'unknown' };
-    const key = JSON.stringify(ref.kind === 'table' ? ['table', ref.datastore, ref.owner, ref.name] : [ref.kind, ref.name]);
+    const key = referenceKey(ref);
+    if (!key) return { status: 'unknown' };
     const conflict = conflicts.get(key);
     if (conflict) return { status: conflict.ambiguous ? 'ambiguous' : 'conflict', id: key };
-    if (ref.kind === 'table' && ref.databaseWithheld) return { status: 'unknown' };
+    if (ref?.kind === 'table' && ref.databaseWithheld) return { status: 'unknown' };
     const entry = entries.get(key);
     return entry ? { status: 'available', id: key } : { status: 'missing' };
   }
@@ -47,6 +54,9 @@ export function catalogView(snapshot: Snapshot, buildSearch = true) {
   const { entries, conflicts, resolve } = catalogLookup(snapshot);
   const definitions = new Map<string, Definition>();
   const links = new Map<string, Link[]>();
+  const reverse = new Map<string, Link[]>();
+  const unresolved = new Map<string, Link[]>();
+  const occurrences = new Map<string, Link>();
   const hits: Hit[] = [];
   const tables = new Map<string, string[]>();
   function addHit(hit: Omit<Hit, 'search'>) {
@@ -57,16 +67,25 @@ export function catalogView(snapshot: Snapshot, buildSearch = true) {
     const local = (part: string) => `${id}/${part}`;
     const related: Link[] = [];
     links.set(id, related);
-    function link(label: string, reference: Reference | null) {
+    function link(label: string, reference: Reference | null, role: string, child?: string) {
       const resolution = resolve(reference);
-      related.push({ ownerId: id, label, reference, resolution });
+      const occurrence = { id: `${id}/reference-${related.length}`, ownerId: id, label, role, reference, resolution, child };
+      related.push(occurrence);
+      occurrences.set(occurrence.id, occurrence);
+      const target = resolution.status === 'available' ? resolution.id : referenceKey(reference);
+      const index = resolution.status === 'available' && !conflicts.has(id) ? reverse : unresolved;
+      if (target) {
+        const list = index.get(target) ?? [];
+        list.push(occurrence);
+        index.set(target, list);
+      }
       return resolution;
     }
     function step(item: CatalogStep): Step {
       const base = { id: local(item.id), block: item.block && local(item.block) };
       if (item.kind === 'call') {
         const ref = item.reference;
-        const result = link('Call', ref);
+        const result = link(referenceName(ref), ref, 'Call', base.id);
         const outcome: CallStep['outcome'] = ref && (ref.kind === 'workflow' || ref.kind === 'dataflow')
           ? result.status === 'available' ? { status: 'resolved', targetKind: ref.kind, targetId: result.id }
             : { status: result.status === 'missing' ? 'missing' : 'ambiguous', targetKind: ref.kind }
@@ -93,8 +112,9 @@ export function catalogView(snapshot: Snapshot, buildSearch = true) {
       const { reference: ref } = node;
       let metadata: MetadataReference | undefined;
       if (ref) {
-        const result = link(node.label, ref);
-        if (ref.kind === 'table') link('Logical datastore', { kind: 'datastore', name: ref.datastore });
+        const role = node.kind === 'source' || node.kind === 'fileSource' ? 'Source' : 'Target';
+        const result = link(node.label, ref, role, child);
+        if (ref.kind === 'table') link(node.label, { kind: 'datastore', name: ref.datastore }, `${role} datastore`, child);
         metadata = { name: ref.name, status: result.status === 'available' ? 'resolved' : result.status === 'missing' ? 'missing' : 'ambiguous',
           targetId: result.status === 'available' ? result.id : undefined,
           owner: ref.kind === 'table' ? ref.owner : undefined, datastore: ref.kind === 'table' ? ref.datastore : undefined };
@@ -112,9 +132,9 @@ export function catalogView(snapshot: Snapshot, buildSearch = true) {
         inputId: local(e.inputId), outputId: local(e.outputId) })),
     };
     definitions.set(id, definition);
-    for (const member of content.members) link('Project membership', member);
+    for (const member of content.members) link(referenceName(member), member, 'Project membership');
     if (content.table) {
-      const target = link('Datastore', { kind: 'datastore', name: content.table.datastore });
+      const target = link('Datastore', { kind: 'datastore', name: content.table.datastore }, 'Table datastore');
       if (target.status === 'available' && !conflicts.has(id)) {
         const list = tables.get(target.id) ?? [];
         list.push(id);
@@ -129,6 +149,6 @@ export function catalogView(snapshot: Snapshot, buildSearch = true) {
     const def = definitions.get(id)!;
     definitions.set(id, { ...def, tableIds });
   }
-  return { entries, conflicts, definitions, links, hits, resolve };
+  return { entries, conflicts, definitions, links, hits, resolve, reverse, unresolved, occurrences };
 }
 export type CatalogView = ReturnType<typeof catalogView>;

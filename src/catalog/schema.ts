@@ -1,6 +1,6 @@
 import { clauseNames, nodeLabels } from '../bods/types.ts';
 import { isKnownSetting, isTableSetting } from '../bods/xml.ts';
-import { expressionColumns, fingerprint, MAX_DEPTH, MAX_JSON_BYTES, MAX_RECORDS, safeName, safeTag } from './safety.ts';
+import { catalogIndexName, expressionColumns, fingerprint, MAX_DEPTH, MAX_JSON_BYTES, MAX_RECORDS, safeName, safeTag } from './safety.ts';
 import { catalogKinds, coverageStates, identity } from './types.ts';
 import type { Candidate, CatalogNode, CatalogStep, Content, Snapshot } from './types.ts';
 
@@ -29,9 +29,10 @@ const flags = match(/^(?:yes|no|true|false|0|1)$/i);
 const dim = nullable(match(/^-?\d{1,20}$/));
 const fields = array(shape({ name: safeName, datatype: nullable(safeName), size: dim, scale: dim, precision: dim,
   nullable: nullable(flags), key: nullable(value => value === 'Primary' || flags(value)), parameter: optional(nullable(safeName)) }));
-const properties = array(value => plain(value) && Object.keys(value).length === 2 && typeof value.name === 'string'
-  && typeof value.value === 'string' && value.value.length <= 64
-  && (isKnownSetting(value.name, value.value) || isTableSetting(value.name, value.value)));
+const properties = (allowIndex: boolean) => array(value => plain(value) && Object.keys(value).length === 2
+  && typeof value.name === 'string' && typeof value.value === 'string' &&
+  (value.value.length <= 64 && (isKnownSetting(value.name, value.value) || isTableSetting(value.name, value.value))
+    || allowIndex && value.value.length <= 512 && catalogIndexName.test(value.name) && value.value.split(', ').every(safeName)));
 const coverage = oneOf(...coverageStates);
 const qualified = { owner: nullable(safeName), datastore: nullable(safeName), databaseWithheld: bool };
 const referenceNamed = shape({ kind: oneOf('job', 'workflow', 'dataflow', 'fileFormat', 'datastore'), name: nullable(safeName) });
@@ -64,11 +65,11 @@ const query = shape({ paired: bool, clauses: shape(Object.fromEntries(clauseName
 const port = { id, label: safeName };
 const node = shape({ id, kind: oneOf(...Object.keys(nodeLabels)), label: safeName, tag: safeTag,
   outputs: array(shape(port)), inputs: array(shape({ ...port, status: oneOf('resolved', 'missing', 'ambiguous'), sourceId: optional(id) })),
-  fields, properties, query: optional(query), reference: optional(reference) });
+  fields, properties: properties(false), query: optional(query), reference: optional(reference) });
 const edge = shape({ id, source: id, target: id, inputId: id, outputId: id });
 const contentShape = shape({
   kind: oneOf(...catalogKinds), name: safeName, tag: safeTag, table: optional(shape(qualified)),
-  fields, properties, steps: checkSteps, nodes: array(node), edges: array(edge), members: array(reference),
+  fields, properties: properties(true), steps: checkSteps, nodes: array(node), edges: array(edge), members: array(reference),
   coverage: shape({ structure: coverage, fields: coverage, types: coverage, keys: coverage, nullability: coverage, expressions: coverage }),
 });
 const tags = new Map([
@@ -107,11 +108,14 @@ function validQuery(item: CatalogNode): boolean {
 function validContent(value: unknown): value is Content {
   if (!contentShape(value)) return false;
   const c = value as Content;
+  const fieldNames = new Set(c.fields.map(f => f.name));
+  if (c.properties.some(property => catalogIndexName.test(property.name)
+    && (c.kind !== 'table' || property.value.split(', ').some(name => !fieldNames.has(name))))) return false;
   if (c.kind !== 'unknown' && !tags.get(c.kind)?.includes(c.tag)) return false;
   if (c.kind === 'unknown' && (/Ref$/.test(c.tag) || [...tags.values()].some(known => known.includes(c.tag)))) return false;
   if ((c.kind === 'table') !== !!c.table || c.kind !== 'dataflow' && (c.nodes.length || c.edges.length)
     || c.kind !== 'job' && c.kind !== 'workflow' && c.steps.length
-    || c.kind !== 'project' && c.members.length || c.members.some(ref => ref.kind !== 'job' || ref.name !== null)) return false;
+    || c.kind !== 'project' && c.members.length || c.members.some(ref => ref.kind !== 'job')) return false;
   const steps = new Set<string>();
   function control(block: readonly CatalogStep[]) {
     const tries = new Set<string>();

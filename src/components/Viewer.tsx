@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ChevronRight, FileCode2, PanelLeft, PanelRight, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { definitionLabels, nodeLabels } from '../bods/types.ts';
+import type { ReactNode } from 'react';
 import type { ClauseName, Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
 import { makeDiagram } from '../layout.ts';
 import { FlowCanvas } from './FlowCanvas.tsx';
@@ -9,6 +10,7 @@ import { useMappings } from './MappingEditor.tsx';
 import { ObjectExplorer } from './ObjectExplorer.tsx';
 import type { Selection } from './ObjectExplorer.tsx';
 import { ReferenceIndicator, useReference } from '../repository/presentation.tsx';
+import type { WorkingProject } from '../catalog/hierarchy.ts';
 
 interface Tab { id: string; from?: string; field?: number; revision?: number; clause?: ClauseName }
 interface SearchHit { id: string; label: string; context: string; field?: number }
@@ -37,7 +39,7 @@ function items(model: ExplorerModel) {
 function ResizeHandle({ side, width, resize }: { side: 'left' | 'right'; width: number; resize: (width: number) => void }) {
   const start = useRef<{ x: number; width: number } | null>(null);
   const direction = side === 'left' ? 1 : -1;
-  return <div className="resize-handle" role="separator" aria-orientation="vertical" aria-valuemin={175} aria-valuemax={530}
+  return <div className="resize-handle" role="separator" aria-orientation="vertical" aria-valuemin={side === 'left' ? 220 : 240} aria-valuemax={side === 'left' ? 440 : 420}
     aria-valuenow={width} aria-label={`Resize ${side === 'left' ? 'object explorer' : 'inspector'}`} tabIndex={0}
     onPointerDown={(event) => {
       if (event.button !== 0) return;
@@ -74,7 +76,23 @@ function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field
   </div>;
 }
 
-export function Viewer({ filename, model }: { filename: string; model: ExplorerModel }) {
+interface WorkspacePanels {
+  repositoryTree: ReactNode;
+  referenceTabs: readonly { key: string; label: string; path: string }[];
+  activeReference?: string;
+  referenceContent?: ReactNode;
+  referenceInspector?: ReactNode;
+  activateReference: (key: string) => void;
+  closeReference: (key: string) => void;
+  activateWorking: () => void;
+  problems: ReactNode;
+  openFile: () => void;
+  workingOpen: boolean;
+  workingRevision: number;
+  dirty: boolean;
+  projects: readonly WorkingProject[];
+}
+export function Viewer({ filename, model, panels }: { filename: string; model: ExplorerModel; panels: WorkspacePanels }) {
   const session = useMappings();
   const request = useReference()?.focus;
   const lastRequest = useRef<number>(0);
@@ -85,13 +103,23 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
   const [active, setActive] = useState(first?.id ?? 'file');
   const [focused, setFocused] = useState<string>();
   const [treeKey, setTreeKey] = useState(first?.id ?? 'file');
+  const [workingRevision, setWorkingRevision] = useState(panels.workingRevision);
+  if (workingRevision !== panels.workingRevision) {
+    setWorkingRevision(panels.workingRevision);
+    setTabs(first ? [{ id: first.id }] : []);
+    setActive(first?.id ?? 'file');
+    setTreeKey(first?.id ?? 'file');
+    setFocused(undefined);
+  }
   const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
-  const [leftWidth, setLeftWidth] = useState(244);
-  const [rightWidth, setRightWidth] = useState(268);
+  const [rightOpen, setRightOpen] = useState(() => !window.matchMedia?.('(max-width: 1160px)').matches);
+  const [leftWidth, setLeftWidth] = useState(300);
+  const [rightWidth, setRightWidth] = useState(300);
   const openSequence = useRef(0);
 
   const describe = (id: string) => {
+    const project = panels.projects.find(item => item.id === id);
+    if (project) return { label: project.name, type: 'Project' };
     const definition = model.definitionsById.get(id);
     const found = index.nodes.get(id);
     if (definition) return { label: definition.label, type: definitionLabels[definition.kind] };
@@ -100,6 +128,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
   };
 
   function activate(id: string) {
+    panels.activateWorking();
     setActive(id);
     setTreeKey(id);
     setFocused(undefined);
@@ -140,6 +169,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
   }
 
   function selectTree(entry: Selection) {
+    if (entry.canOpen && entry.definitionId) { openTree(entry); return; }
     setTreeKey(entry.key);
     setFocused(entry.itemId ?? entry.definitionId);
     if (entry.definitionId) setRightOpen(true);
@@ -152,6 +182,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
 
   const descriptor = describe(active);
   const definition = model.definitionsById.get(active);
+  const project = panels.projects.find(item => item.id === active);
   const nodeView = index.nodes.get(active);
   const currentTab = tabs.find((tab) => tab.id === active);
   const parent = currentTab?.from;
@@ -165,31 +196,51 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
     : nodeView?.flow.id ?? definition?.id;
   const warnings = diagnosticOwner ? model.diagnostics.filter((item) => item.definitionId === diagnosticOwner &&
     (!selectedNode || !item.nodeId || item.nodeId === selectedNode.id)) : model.diagnostics;
-  const clamp = (width: number) => Math.min(530, Math.max(175, width));
+  const viewingRef = !!panels.activeReference;
 
   return <>
     <div className="workspace-tools">
       <button className="icon-button" aria-label={leftOpen ? 'Hide Object Explorer' : 'Show Object Explorer'} title="Toggle object explorer" onClick={() => setLeftOpen(!leftOpen)}><PanelLeft size={17} /></button>
       <button className="file-link" onClick={() => open('file')}><FileCode2 size={15} />{filename}</button>
-      <SearchBox hits={index.hits} open={open} />
+      {panels.workingOpen && <SearchBox hits={index.hits} open={open} />}
       <button className="icon-button inspector-toggle" aria-label={rightOpen ? 'Hide Inspector' : 'Show Inspector'} title="Toggle inspector" onClick={() => setRightOpen(!rightOpen)}><PanelRight size={17} /></button>
     </div>
-    <div className="viewer-grid" style={{ gridTemplateColumns: `${leftOpen ? `minmax(0, min(${leftWidth}px, 34vw)) 5px ` : ''}minmax(0, 1fr)${rightOpen ? ` 5px minmax(0, min(${rightWidth}px, 34vw))` : ''}` }}>
+    <div className="viewer-grid unified-grid" style={{ gridTemplateColumns: `${leftOpen ? `minmax(0, min(${leftWidth}px, 29vw)) 5px ` : ''}minmax(0, 1fr)${rightOpen ? ` 5px minmax(0, min(${rightWidth}px, 28vw))` : ''}` }}>
       {leftOpen && <>
         <aside className="explorer-panel" aria-labelledby="explorer-title">
           <h2 id="explorer-title" className="pane-heading">Object Explorer</h2>
-          <div className="tree-scroll"><ObjectExplorer filename={filename} model={model} selectedKey={treeKey} onSelect={selectTree} onOpen={openTree} /></div>
+          <details className="workspace-root" open>
+            <summary>Reference repository</summary>
+            <div className="tree-scroll repository-tree-scroll">{panels.repositoryTree}</div>
+          </details>
+          <details className="workspace-root" open>
+            <summary>Working XML{panels.dirty ? ' · Unsaved' : ''}</summary>
+            <div className="tree-scroll working-tree-scroll">{panels.workingOpen
+              ? <ObjectExplorer filename={filename} projects={panels.projects} model={model} selectedKey={treeKey} onSelect={selectTree} onOpen={openTree} />
+              : <button className="tool-button" onClick={panels.openFile}>Choose XML file</button>}</div>
+          </details>
         </aside>
-        <ResizeHandle side="left" width={leftWidth} resize={(width) => setLeftWidth(clamp(width))} />
+        <ResizeHandle side="left" width={leftWidth} resize={(width) => setLeftWidth(Math.min(440, Math.max(220, width)))} />
       </>}
       <main className="main-panel">
         <nav className="tabs" aria-label="Open objects">
-          <button className="tab-file" aria-current={active === 'file' ? 'page' : undefined} onClick={() => activate('file')} title="XML export"><FileCode2 size={16} /><span className="visually-hidden">XML export</span></button>
-          {tabs.map(({ id }) => <div className="object-tab" key={id} data-active={id === active}>
-            <button aria-current={id === active ? 'page' : undefined} onClick={() => activate(id)}>{describe(id).label}{session?.changes.some(c => c.query === id) && ' · modified'}</button>
+          {panels.workingOpen && <button className="tab-file" aria-current={!viewingRef && active === 'file' ? 'page' : undefined} onClick={() => activate('file')} title={filename}><FileCode2 size={16} /><span className="visually-hidden">Working XML</span></button>}
+          {tabs.map(({ id }) => <div className="object-tab" key={id} data-active={!viewingRef && id === active}>
+            <button aria-current={!viewingRef && id === active ? 'page' : undefined} title={`Working XML / ${filename} / ${describe(id).label}`} onClick={() => activate(id)}>
+              <small>XML</small>{describe(id).label}{session?.changes.some(c => c.query === id) && ' · modified'}</button>
             <button className="tab-close" aria-label={`Close tab ${describe(id).label}`} onClick={() => dismiss(id)}><X size={14} /></button>
           </div>)}
+          {panels.referenceTabs.map(tab => <div className="object-tab" key={tab.key} data-active={tab.key === panels.activeReference}>
+            <button aria-current={tab.key === panels.activeReference ? 'page' : undefined} title={`Reference / ${tab.path}`}
+              onClick={() => panels.activateReference(tab.key)}><small>REF</small>{tab.label}</button>
+            <button className="tab-close" aria-label={`Close reference tab ${tab.label}`} onClick={() => panels.closeReference(tab.key)}><X size={14} /></button>
+          </div>)}
         </nav>
+        {viewingRef && panels.referenceContent}
+        <div className="working-object" key={panels.workingRevision} hidden={viewingRef}>
+        {!panels.workingOpen ? <div className="pane-empty"><h2>Open a BODS XML export</h2>
+          <p>Choose an XML export or open an object from the reference repository.</p>
+          <button className="button primary" onClick={panels.openFile}>Choose XML file</button></div> : <>
         <header className="object-header">
           <nav className="breadcrumbs" aria-label="Breadcrumb">
             {parent && <button className="icon-button" aria-label="Back to parent object" onClick={() => open(parent)}><ArrowLeft size={15} /></button>}
@@ -208,7 +259,12 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         {nodeView?.node.query && <QueryInspector key={`${active}/${currentTab?.revision ?? 0}`} node={nodeView.node}
           flow={nodeView.flow} definitions={model.definitionsById} initialField={currentTab?.field} initialClause={currentTab?.clause} open={(id) => open(id)} />}
         {nodeView && !nodeView.node.query && <div className="detail-content detail-scroll"><NodeInspector node={nodeView.node} definitions={model.definitionsById} open={(id) => open(id)} /></div>}
-        {definition && !definitionGraph && <div className="detail-scroll"><DefinitionInspector definition={definition}
+        {project && <div className="detail-content detail-scroll"><h3>Member Jobs ({project.members.length})</h3>
+          <ul className="definition-list">{project.members.map((member, i) => <li key={i}>{member.id
+            ? <button className="inline-link" onClick={() => open(member.id!)}>{member.name}</button>
+            : <span>{member.name}</span>}<small>{member.id ? 'Local definition' : member.ambiguous ? 'Ambiguous' : 'Reference only'}</small></li>)}</ul>
+        </div>}
+        {definition && !definitionGraph && !project && <div className="detail-scroll"><DefinitionInspector definition={definition}
           definitions={model.definitionsById} open={(id) => open(id)} /></div>}
         {active === 'file' && <div className="detail-content detail-scroll">
           <p className="muted">Repository {model.repositoryVersion ?? 'unknown'} · Product {model.productVersion ?? 'unknown'}</p>
@@ -217,12 +273,16 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
           <ul className="definition-list">{model.definitions.map((entry) => <li key={entry.id}><button className="inline-link" onClick={() => open(entry.id)}>
             {entry.label}</button><small>{definitionLabels[entry.kind]}</small></li>)}</ul>
         </div>}
+        </>}
+        </div>
+        {panels.problems}
       </main>
       {rightOpen && <>
-        <ResizeHandle side="right" width={rightWidth} resize={(width) => setRightWidth(clamp(width))} />
+        <ResizeHandle side="right" width={rightWidth} resize={(width) => setRightWidth(Math.min(420, Math.max(240, width)))} />
         <aside className="inspector-panel" aria-label="Object Inspector">
           <h2 className="pane-heading">Inspector</h2>
-          <div className="inspector-scroll">
+          {viewingRef && <div className="inspector-scroll">{panels.referenceInspector}</div>}
+          <div className="inspector-scroll" hidden={viewingRef}>
             {selectedNode && <NodeInspector node={selectedNode} definitions={model.definitionsById} open={(id) => open(id)} />}
             {selectedStep && <StepInspector step={selectedStep} open={(id) => open(id)} />}
             {selectedDefinition && <><p className="object-type">{definitionLabels[selectedDefinition.kind]}</p><h3 className="inspector-title">{selectedDefinition.label}</h3>
@@ -244,7 +304,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         </aside>
       </>}
     </div>
-    <footer className="status-bar"><span title={session?.editor?.fileIssue}>Local XML · {session?.editor?.previewOnly ? 'Mapping preview only' : session?.active ? 'Experimental mapping editor'
+    <footer className="status-bar"><span title={session?.editor?.fileIssue}>Offline · {session?.editor?.previewOnly ? 'Mapping preview only' : session?.active ? 'Experimental mapping editor'
       : session?.editor?.fileIssue ? 'Read-only' : 'View mode'}</span><span>{descriptor.label}</span>
       <button onClick={() => setRightOpen(true)}>{warnings.length ? `${warnings.length} viewer warnings` : 'No viewer warnings'}</button>
     </footer>
