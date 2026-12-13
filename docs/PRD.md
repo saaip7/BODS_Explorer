@@ -4,18 +4,20 @@
 | --- | --- |
 | Product | BODS Explorer (working name) |
 | Document | Product Requirements Document (PRD) |
-| Revision | 0.3 |
-| Status | Proposed development baseline; MVP scope agreed in discussion |
+| Revision | 0.4 |
+| Status | v0.2.0 catalog scope agreed; implementation pending |
 | Initial target | SAP BusinessObjects Data Services 14.4 XML exports |
-| Delivery | Offline standalone HTML first; optional VS Code Desktop extension after MVP |
+| Delivery | Offline standalone HTML and read-only VS Code Desktop preview; catalog VS Code-first |
 | Primary user | SAP BODS / ETL developer |
-| Implementation status | v0.1.3 includes experimental direct mapping corrections and Save As on eligible reference-only XML. Managed-browser, authorized reference and native SAP acceptance pending |
+| Implementation status | v0.1.3 experimental direct mapping corrections and Save As; v0.1.4 extension initially tried by user with satisfactory feedback. Full acceptance, corporate deployment verification and native SAP mapping acceptance remain unverified. v0.2.0 planned |
 
 ## 1. Product vision
 
 BODS Explorer is a lightweight, offline application for opening SAP BusinessObjects Data Services (BODS) XML exports, visualizing their ETL structure, and inspecting transformation logic before importing the XML into BODS Designer.
 
 The initial product is a **viewer first**, with one narrowly scoped editing capability: changing the expression of an existing Query output field and exporting a modified XML file, where the expression format is supported and tested.
+
+The next increment adds a persistent, explicitly trusted local metadata catalog to browse existing object definitions across exports and prepare for deterministic reference validation. It is a snapshot of imported metadata, not a live BODS repository.
 
 The product is not a replacement for BODS Designer, a SAP connection client, or an ETL execution engine. It should make the existing AI-assisted XML development and review process faster, without introducing unnecessary infrastructure or complexity.
 
@@ -60,7 +62,7 @@ An ETL developer who understands BODS concepts and needs to review generated or 
 - Deliver one self-contained HTML file through an approved transfer/distribution process.
 - No backend, database, local server, SAP connection, login, cloud service, or AI API needed to use core features.
 - The release must work by opening the HTML file directly via `file://`, subject to managed browser policy and corporate software approval.
-- VS Code Desktop is already available on the corporate laptop. A privately packaged offline VS Code extension (`.vsix`) is a later deployment option, not an MVP requirement. Separate Node.js, npm or Python installation must not be required on the end-user laptop; confirm extension installation policy and supported VS Code version first.
+- VS Code Desktop is already available on the corporate laptop. A privately packaged offline VS Code extension (`.vsix`) is the v0.1.4 deployment option, initially tried by the user. It is not a requirement of the original HTML MVP. The new catalog is VS Code-first. Separate Node.js, npm or Python installation must not be required on the end-user laptop; confirm extension installation policy and supported VS Code version first.
 
 ## 4. Goals and non-goals
 
@@ -73,6 +75,7 @@ An ETL developer who understands BODS concepts and needs to review generated or 
 5. Enable a small, safe mapping edit and Save As XML workflow once the viewer is stable.
 6. Run fully offline and keep original XML files unchanged.
 7. Report unsupported objects and unresolved references honestly rather than silently dropping or inventing them.
+8. From v0.2.0, explicitly import, persist and browse trusted metadata across XML exports within isolated workspace profiles. Prepare for later reference validation without treating absence from an incomplete catalog as proof of hallucination.
 
 ### 4.2 Non-goals for the MVP
 
@@ -82,7 +85,7 @@ An ETL developer who understands BODS concepts and needs to review generated or 
 - Executing jobs, SQL, scripts, mapping expressions, or previewing live data rows.
 - SAP/SQL Server connectivity, repository access, scheduling or monitoring.
 - Automatic AI generation, embedded chatbot, business rule inference, or full BODS language compiler.
-- Advanced column lineage, impact analysis, version comparison, multi-user collaboration, persistent workspaces, or dashboards.
+- Advanced column lineage, impact analysis, version comparison, multi-user collaboration, persistent working XML/editor workspaces, or dashboards. The v0.2.0 metadata-only catalog is a separately authorized exception, not part of P0/P1.
 - Exact recreation of BODS icons, native canvas positions, or proprietary Designer behavior.
 - VS Code extension implementation, Marketplace publication, or native editor integration during P0/P1.
 - Guaranteeing BODS importability or semantic correctness without native validation.
@@ -109,7 +112,10 @@ P0 = required for the first usable viewer. P1 = controlled mapping-edit extensio
 | Existing Query field mapping edit | P1 | Supported direct references, constants and NULL; gated by tests |
 | Reset edit and preview changes | P1 | Per-field reset, dirty state, before/after summary |
 | Save As XML | P1 | Preserve unrelated XML, export a new file, no overwrite |
-| Everything in Section 4.2 | Later or outside product | Do not implement by default |
+| Linked VS Code visual preview | v0.1.4 | Read-only; source synchronization per VSCODE_EXTENSION_SPEC.md |
+| Local Metadata Catalog | v0.2.0 | Current scope; explicit trusted imports, browse/search, JSON persistence, conflict review, backup and removal |
+| Catalog-based validation | v0.2.1 | Deferred; verify references with coverage-aware results |
+| Everything else in Section 4.2 | Later or outside product | Do not implement by default |
 
 **Release gate:** Deliver and verify P0 independently first. P1 is part of the agreed initial product direction but must not delay the usable read-only viewer. If an edit cannot be serialized reliably, keep it read-only. Do not ship experimental XML mutation as production-ready.
 
@@ -269,15 +275,15 @@ Do not change loader behavior, source/target bindings, variable defaults, busine
 | Language | TypeScript |
 | UI | React, plain CSS, Lucide icons |
 | Build | Vite |
-| Graph | React Flow (`@xyflow/react`) |
-| Layout | Dagre (simple directed graph layout) |
+| Graph | Existing canvas; React Flow (`@xyflow/react`) was the original proposal |
+| Layout | Existing ranked layout; Dagre was the original proposal |
 | XML | Browser DOMParser and XMLSerializer; retain original bytes and DOM |
 | State | React state/hooks; no global state library initially |
-| Tests | Vitest with a suitable DOM test environment; real-browser smoke tests |
+| Tests | Existing test runner and DOM environment; real-browser smoke tests (see ARCHITECTURE.md for recorded implementation) |
 | Delivery | `vite-plugin-singlefile` or equivalent verified single-file bundling |
-| Backend / DB | None |
+| Backend / DB | None; v0.2.0 uses local versioned JSON in the VS Code host |
 
-Use pinned dependency versions and a lockfile. Node.js is a development/build dependency only. No CDN, runtime dynamic downloads, externally loaded fonts, or AI services. Use a Worker only if profiling shows a material need and the bundled worker passes offline `file://` tests. Avoid additional libraries until justified.
+Use pinned dependency versions and a lockfile. Node.js is a standalone development/build dependency only; VS Code supplies its own extension-host runtime. No separate Node.js installation is required on the user machine. No CDN, runtime dynamic downloads, externally loaded fonts, or AI services. Use a Worker only if profiling shows a material need and the bundled worker passes offline `file://` tests. Avoid additional libraries until justified.
 
 ### 9.2 Data flow inside the application
 
@@ -339,7 +345,7 @@ bods-explorer/
   .gitignore
 ```
 
-Do not require a monorepo, database, separate backend, plugin system or full intermediate language for MVP. Keep browser file selection and download operations outside the XML engine and reusable inspector/canvas components. This is a small separation of concerns, not a requirement to build a second host or adapter framework now.
+Do not require a monorepo, database, separate backend, plugin system or full intermediate language for MVP. Keep browser file selection and download operations outside the XML engine and reusable inspector/canvas components. This was the original MVP separation of concerns. Reuse the existing v0.1.4 extension host for catalog storage; keep the shared metadata model and browser behavior independent of host file APIs. See METADATA_CATALOG_SPEC.md.
 
 ## 10. XML interpretation requirements
 
@@ -422,7 +428,7 @@ The screenshots provided by the user are UX references for the object tree and Q
 | NFR-01 | Local processing | Use browser file APIs; no upload, telemetry, external fetch, or remote asset during use. Verify offline via browser network inspection. |
 | NFR-02 | Untrusted XML | Reject DTD/entity declarations and unsupported roots; treat XML, scripts and expressions as data. No HTML injection, evaluation, automatic file/path reads or network resolution. Render text safely. |
 | NFR-03 | Sensitive metadata | Allowlist displayed properties; omit connection configuration, credentials (including encrypted payloads), endpoints, user identifiers and sensitive paths. Avoid exposing raw XML in the UI or diagnostics by default. |
-| NFR-04 | Data retention | Keep documents and changes in memory; no automatic localStorage/IndexedDB persistence, logs containing XML, or autosave of project files. Clear on close/reload. |
+| NFR-04 | Data retention | Keep opened XML and changes in memory; no automatic localStorage/IndexedDB persistence, logs containing XML, or autosave of project files. Clear on close/reload. Only the explicitly approved allowlisted v0.2.0 catalog and user-requested catalog backups may persist, within authorized local storage. No raw XML, generated drafts or secrets in catalog storage. |
 | NFR-05 | Non-destructive editing | Never overwrite originals; only explicit Save As; do not create/change datastore definitions or execute XML. |
 | NFR-06 | Export sensitivity | Preserve original data only within authorized local use. Block modified exports containing connection definitions or other prohibited configuration under the initial safe-edit policy; request an approved sanitized/reference-only export rather than silently stripping nodes. No connection properties in generated output. |
 | NFR-07 | Performance | Proposed target: primary fixture opens within 3 seconds and selected flow within 1 second on the designated test laptop; measure actual results. Larger exports must not crash or silently truncate. Use lazy rendering and profile before optimizing. |
@@ -430,6 +436,7 @@ The screenshots provided by the user are UX references for the object tree and Q
 | NFR-09 | Reliability | Malformed input or unsupported construct must not crash or cause data loss; provide explicit diagnostics. |
 | NFR-10 | Maintainability | Small typed parser modules, unit tests per supported XML pattern, clear naming and lockfile. |
 | NFR-11 | Compliance | Corporate IT approval, permitted file transfer and applicable SAP license terms must be checked before corporate rollout or distribution. |
+| NFR-12 | Catalog integrity | Explicit trusted import, workspace/profile isolation, validated schema, transaction/recovery, no silent overwrite, no automatic trust or inferred completeness. See METADATA_CATALOG_SPEC.md. |
 
 Do not include raw corporate exports, environment identifiers, credentials, or production data in Git, logs, screenshots, documentation or the distributable HTML. Use sanitized fixtures and a private approved workflow. The offline viewer is not a mechanism to bypass organizational restrictions. Do not automatically sanitize an XML intended for native import because removing configuration can change its behavior; reject unsafe export instead.
 
@@ -472,20 +479,33 @@ P1 is done separately when FR-15 through FR-20 pass for the advertised editing s
 - No unrelated semantic changes in passing P1 export tests.
 - Track real review time compared with manual XML inspection after the MVP is available; no numeric productivity improvement is claimed yet.
 
-## 15. Next steps after the MVP (not current commitments)
+## 15. Current increment and roadmap after the original MVP
 
-| Order | Candidate release | Potential improvements | Prerequisite |
-| --- | --- | --- | --- |
-| 0 | 0.1.4 — Optional VS Code Desktop extension | Reuse the existing viewer in a bundled Webview; open selected BODS XML with a command or Open With; distribute a private `.vsix` for offline use | Stable MVP; approved extension/file transfer policy; supported VS Code version; verify offline installation and behavior |
-| 1 | 0.2 — Inspector improvements | Open multiple XML files, resolve cross-file references, better search, more transform types, larger export performance, copy mapping tables | Stable P0 viewer; verified additional samples |
-| 2 | 0.3 — Mapping editor improvements | Additional functions, nested expressions, edit WHERE/joins, bulk field edits, undo/redo, richer static checks | Tested expression grammar and serializer; authorized BODS import tests |
-| 3 | 0.4 — Analysis | Semantic XML comparison, table dependencies, column lineage, impact analysis | Reliable identities and expression parsing; multiple-file support |
-| 4 | 0.5+ — Visual builder | Clone dataflows, create Query nodes, edit links, create jobs/workflows, generate XML from validated templates | Lossless editing proven across relevant object structures |
-| 5 | Future optional | JSON-driven generation, AI-assisted development outside corporate restrictions, desktop packaging if HTML is insufficient | Separate approval and requirements; no impact on offline core |
+The original P0/P1 release gates remain unchanged. v0.1.4 is reported usable in an initial user trial, not fully accepted by that fact alone. The current approved development task is v0.2.0; subsequent milestones remain separate decisions.
 
-The proposed 0.1.4 extension is a separate deployment experiment after the HTML MVP, not a replacement for it. Start read-only even if HTML P1 editing is available; do not transfer editing to VS Code until its explicit Save As, export policy and native validation gates are independently satisfied. Side-by-side raw XML (using VS Code’s own editor for authorized files), auto-refresh, Go to XML definition and native save/undo integration are optional later enhancements, not acceptance requirements for the first extension. The extension must preserve the same offline, no-telemetry, sensitive-metadata and non-destructive rules as HTML. It should not require a separate language runtime, local server or Marketplace access during use. If P1 is blocked by native testing, retain the HTML viewer; any decision to advance the read-only extension before P1 is an explicit scope decision.
+| Release | Scope | Status / gate |
+| --- | --- | --- |
+| 0.1.4 — VS Code Desktop extension | Read-only linked preview, cursor and visual source navigation, manual XML changes reflected in preview | Initial user feedback satisfactory; acceptance per VSCODE_EXTENSION_SPEC.md remains to be verified |
+| **0.2.0 — Local Metadata Catalog** | Explicit import of approved exports, isolated workspace/profile JSON storage, object details, search, dependencies, conflict review, backup/restore and removal | Current task; acceptance per METADATA_CATALOG_SPEC.md |
+| 0.2.1 — Catalog-based validation | Exact reference checks, missing/ambiguous/conflicting definitions, verified/invalid/unverified/new classifications | Deferred; reliable scoped metadata and coverage evidence required |
+| 0.2.2 — VS Code diagnostics and autocomplete | Problems panel, source ranges, qualified metadata suggestions | Deferred; validated reference engine and existing source-location index |
+| 0.2.3 — AI reference context export | User-selected, minimized, sanitized reference packages | Deferred; separate transfer authorization; no AI service integration |
+| 0.3 — Advanced editor | Additional functions, nested expressions, WHERE/joins, bulk changes | Tested grammar, serializer and authorized native import tests |
+| 0.4 — Analysis | Semantic XML comparison, dependencies, lineage and impact analysis | Reliable identities and expression parsing |
+| 0.5+ — Visual builder | Clone/create dataflows, nodes, links, jobs and workflows | Proven preservation and native import validation |
 
-Do not implement roadmap items during P0 or P1 unless an explicit scope change is agreed. Reassess each item based on practical user value and compatibility evidence. Native BODS execution and direct SAP/database connectivity remain outside the current product goal.
+### 15.1 v0.2.0 catalog product requirements
+
+- Separate Catalog view/commands in VS Code; retain existing linked preview, native editor and standalone HTML without regression. No catalog implementation in HTML yet.
+- Import one or multiple explicitly selected XML exports, or review XML candidates in an explicitly chosen folder. Require an explicit trust attestation and import review. Normal preview never registers anything. Store only approved structured metadata, not raw XML, data rows or connection configuration.
+- Browse Projects, Jobs, Workflows, Data Flows, Datastores, Tables/columns, file formats and supported functions/other definitions; navigate recorded dependencies across imported sources. Unsupported definitions remain clearly labeled. Where safe mappings or schema details are not available, show withheld/unknown rather than inventing them.
+- Separate definition from reference; qualify identity by profile, kind and actual identity components. Allow distinct same-name tables, avoid cross-profile resolution. Record safe provenance, completeness/coverage and conflicts. Catalog browse can resolve an exact known dependency; it must not silently change the current XML graph or relax mapping edit gates.
+- Review new, identical, changed/conflicting and unresolved entries; no silent replacement or deletion due to missing entries in later partial exports. Retain previous active definition unless explicitly updated. Provide search, individual removal, clear, and explicit metadata-only backup/restore with the same trust/security policy.
+- Persist across VS Code restarts, with recoverable writes, schema checks and no remote requests. JSON is sufficient; database, live BODS repository connection, external AI and automatic editor diagnostics are outside this increment.
+
+Detailed acceptance IDs, storage design, data contract, import workflow, testing and future validation semantics are in METADATA_CATALOG_SPEC.md. This specification is part of the current scope; it does not supersede P0/P1 safeguards.
+
+The extension remains a separate host for the shared viewer; native text editing is manual and the visualization read-only. Preserve original XML and source navigation. Do not extend export permissions or implement later roadmap features during v0.2.0.
 
 ## 16. Known limitations, risks and open decisions
 
@@ -503,16 +523,16 @@ Do not implement roadmap items during P0 or P1 unless an explicit scope change i
 | Exact native canvas coordinates not established | Use generated layout; repositioning is visual only |
 | Product name, visual style and performance targets | Working defaults; confirm or adjust after first prototype |
 | P1 expression subset and native export policy | Proposed safety-first design; validate each edit type before release |
+| Catalog may be partial, stale or contain conflicting snapshots | Record provenance and coverage; explicit review and scoped identity; no proof of nonexistence from absence alone |
+| Catalog persistence may expose sensitive metadata or be corrupted | Allowlist extraction, authorization, atomic/recoverable writes, validated backup restore and explicit deletion |
 
 No business mapping changes or schema corrections are requested by this PRD. This document does not authorize processing production data, changing connections, importing into production, or executing jobs.
 
 ## 17. Immediate implementation handoff
 
-Complete the read-only viewer through milestone 0.1.2 in the existing project. Reuse the safe import and single-file build. Verify actual graph connections and Query mappings, plus datastore and table navigation, with synthetic fixtures and approved references. Verify the HTML offline in a managed browser before claiming release acceptance. Experimental direct-column replacement exercises FR-15–19 on eligible reference-only files. Release acceptance requires FR-20 native evidence.
+Implement the complete v0.2.0 Local Metadata Catalog in the existing VS Code extension. Follow AGENTS.md and METADATA_CATALOG_SPEC.md. Preserve the actual implemented standalone viewer/editor and VS Code source synchronization. Do not rewrite the working canvas or relax NFR-05/06. Use synthetic fixtures first, then authorized local compatibility exports. Report actual regression, restart, import, conflict, security, backup and VSIX smoke-test evidence. Deliver a private offline VSIX and documented limitations. Keep catalog validation/diagnostics/autocomplete and AI context export deferred until separately authorized.
 
-Do not scaffold or install VS Code extension tooling during the initial milestones. Reuse the existing XML engine and UI when the later extension milestone is approved.
-
-For subsequent development, maintain a small `BODS_XML_SPEC.md` containing verified parser patterns and fixture evidence, and a short `AGENTS.md` with scope and security constraints. These are companion documents to create as the implementation begins, not additional MVP features or prerequisites for discussing the product.
+Previous P0/P1/extension acceptance remains applicable; user feedback is not a substitute for native BODS import or full managed-browser/VSIX acceptance. Do not claim those tests passed without evidence.
 
 ## 18. Source basis and revision policy
 
@@ -522,5 +542,7 @@ For subsequent development, maintain a small `BODS_XML_SPEC.md` containing verif
 - Project XML construction and transform context: preserve unrelated objects, do not invent syntax or modify real connection properties, native import/validation remains necessary.
 
 Revision 0.2: adds a deferred VS Code Desktop deployment option; HTML MVP scope, FR/NFR requirements, native BODS gates and XML baseline counts remain unchanged.
+
+Revision 0.3: repository implementation notes for experimental mapping edits. Revision 0.4: user-reported initial VS Code trial and agreed VS Code-first catalog increment; clarifies metadata-only persistence exception, future validation roadmap and current handoff. No new application tests or native SAP acceptance claimed by this documentation update.
 
 This PRD is the product scope baseline, not a comprehensive SAP format specification. Keep it updated when user-approved scope or acceptance criteria change. Record new XML observations in the technical specification and tests rather than silently expanding MVP scope. All implementation status and validation results must be reported based on completed tests, not planned features.
