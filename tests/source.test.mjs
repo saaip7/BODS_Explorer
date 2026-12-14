@@ -121,6 +121,33 @@ test('bridge rejects malformed, foreign, out-of-bounds and stale messages', () =
   }
 });
 
+test('annotations, SQL configurations, SQL columns and Case switches resolve to their scoped XML ranges', () => {
+  const xml = readFileSync(new URL('fixtures/sql-case-viewer.xml', import.meta.url), 'utf8');
+  const index = indexDocument(xml, 'transforms', 1);
+  const [merge, routed] = index.model.definitions.filter(def => def.kind === 'dataflow');
+  const annotation = index.destination(xml.indexOf('Keep all five inputs'));
+  assert.equal(index.owners.get(annotation.id), merge.id);
+  assert.equal(index.range(annotation).start, xml.indexOf('<DIAnnotation name="Review note"'));
+  const sql = index.destination(xml.indexOf('PostgreSQL'));
+  assert.deepEqual(sql, { id: merge.nodes[0].id, part: 'SQL configuration', entry: 1 });
+  assert.equal(index.range(sql).start, xml.indexOf('<SQLText database_type="PostgreSQL"'));
+  const columnStart = xml.indexOf('<DIElement name="FLAG"', xml.indexOf('<DISchema name="ONE"'));
+  const column = index.destination(columnStart);
+  assert.deepEqual(column, { id: sql.id, part: 'Column', field: 1 });
+  assert.equal(index.range(column).start, columnStart);
+  const branch = index.destination(xml.indexOf('COMPARE.SCORE &gt; 5', xml.indexOf('<DICase>')));
+  assert.deepEqual(branch, { id: routed.nodes[1].id, part: 'Case branch', entry: 1 });
+  assert.deepEqual(index.destination(xml.indexOf('name="Case_EXTEND" value=')), branch);
+  assert.equal(index.range(branch).start, xml.indexOf('<DISwitch label="EXTEND"'));
+  const moved = xml.replace('<DataIntegratorExport>', '<DataIntegratorExport>\r\n<!-- unsaved edit -->\r\n');
+  const next = indexDocument(moved, 'transforms', 2);
+  for (const [destination, opening] of [[annotation, '<DIAnnotation name="Review note"'], [sql, '<SQLText database_type="PostgreSQL"'], [branch, '<DISwitch label="EXTEND"']]) {
+    const relocated = next.range(next.restore(index.identity(destination)));
+    assert.equal(relocated.start, moved.indexOf(opening));
+    assert.equal(relocated.version, 2);
+  }
+});
+
 test('GROUP BY UI metadata is navigable without guessing the group expression grammar', () => {
   const unknown = sample.replace('<DISelect>', '<DISelect><CustomGroupingOption/>');
   const fallback = indexDocument(unknown, 'doc', 1);

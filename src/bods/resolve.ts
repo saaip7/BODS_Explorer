@@ -1,5 +1,6 @@
 import { queryInputs, readQuery } from './query.ts';
 import type { ShowExpression } from './query.ts';
+import { caseSwitches } from './transformXml.ts';
 import { nodeLabels } from './types.ts';
 import type { Definition, DefinitionKind, FlowEdge, FlowNode, InputPort, MetadataReference, NodeKind, Port } from './types.ts';
 import { attributes, children, displayName, displayTag, isTableSetting, readFields, readProperties, schemaColumns, singleChildName, tag, uiName } from './xml.ts';
@@ -108,15 +109,15 @@ function target(matches: Entry[]): Pick<MetadataReference, 'status' | 'targetId'
   return { status: matches.length ? 'ambiguous' : 'missing' };
 }
 
-function ports(elements: readonly Element[], id: string, direction: string) {
+function ports(elements: readonly Element[], id: string, direction: string, attribute = 'name') {
   return elements.map((element, index) => {
-    const name = element.getAttribute('name');
+    const name = element.getAttribute(attribute);
     return { name, port: { id: `${id}-${direction}-${index + 1}`, label: displayName(name) ?? `${direction} ${index + 1}` } };
   });
 }
 
 export const transformNames = new Map([
-  ['Merge', 'Merge'], ['Pivot', 'Pivot'], ['Case_Operation', 'Case Operation'], ['Map_Operation', 'Map Operation'],
+  ['SQL', 'SQL'], ['Merge', 'Merge'], ['Pivot', 'Pivot'], ['Case_Operation', 'Case Operation'], ['Map_Operation', 'Map Operation'],
   ['Table_Comparison', 'Table Comparison'], ['Key_Generation', 'Key Generation'], ['Map_CDC_Operation', 'Map CDC Operation'],
 ]);
 
@@ -131,10 +132,15 @@ export function readFlow(element: Element, flowId: string, metadata: MetadataInd
   const entries = elements.map((node, ordinal) => {
     const id = `${flowId}-node-${ordinal + 1}`;
     const kind = nodeKind(node);
+    const transform = inspect ? namedTransform(node) : undefined;
+    const switches = transform === 'Case Operation' ? caseSwitches(node) : undefined;
     const explicitOutputs = children(node, 'DIOutputView');
-    const declared = kind === 'query' || kind === 'merge' || (inspect && namedTransform(node) && !explicitOutputs.length) ? children(node, 'DISchema')
+    const declared = kind === 'query' || kind === 'merge' || transform === 'SQL' || (transform && !explicitOutputs.length) ? children(node, 'DISchema')
       : kind === 'source' || kind === 'fileSource' || kind === 'unknown' ? explicitOutputs : [];
-    const nodeOutputs = ports(declared, id, 'Output');
+    const nodeOutputs = switches ? ports(switches, id, 'Output', 'outputView') : ports(declared, id, 'Output');
+    if (transform === 'SQL' || switches) for (const { port } of nodeOutputs) {
+      if (show(port.label).state === 'protected') port.label = 'Protected output';
+    }
     for (const { name, port } of nodeOutputs) {
       if (!name) {
         report('OUTPUT_UNNAMED', 'An output declaration has no reference name.', flowId, id);
@@ -145,10 +151,10 @@ export function readFlow(element: Element, flowId: string, metadata: MetadataInd
       matches.push({ nodeId: id, port });
       outputs.set(name, matches);
     }
-    return { node, id, kind, nodeOutputs };
+    return { node, id, kind, nodeOutputs, transform };
   });
 
-  const nodes: FlowNode[] = entries.map(({ node, id, kind, nodeOutputs }, ordinal) => {
+  const nodes: FlowNode[] = entries.map(({ node, id, kind, nodeOutputs, transform }, ordinal) => {
     const inputElements = kind === 'query' ? queryInputs(node)
       : kind === 'source' || kind === 'fileSource' ? [] : children(node, 'DIInputView');
     const inputs = ports(inputElements, id, 'Input').map(({ name, port }): InputPort => {
@@ -167,19 +173,21 @@ export function readFlow(element: Element, flowId: string, metadata: MetadataInd
     if (referenceInfo && referenceInfo.status !== 'resolved') report('SCHEMA_UNAVAILABLE', referenceInfo.status === 'missing'
       ? 'The referenced metadata definition is missing from this export.' : 'The qualified metadata reference matches multiple definitions.', flowId, id);
     const query = kind === 'query' ? readQuery(node, show, report, flowId, id) : undefined;
-    const fields = query?.fields ?? (kind === 'merge' ? readFields(schemaColumns(node))
+    const fields = query?.fields ?? (kind === 'merge' || transform === 'SQL' ? readFields(schemaColumns(node))
       : kind === 'source' || kind === 'fileSource'
         ? readFields(children(node, 'DIOutputView').flatMap((view) => children(view, 'DIElement'))) : []);
     if (kind === 'merge' && !fields.length) report('SCHEMA_UNAVAILABLE', 'Merge has no explicit output columns.', flowId, id);
     const xmlTag = displayTag(node, 'Unsupported transform');
-    const label = (kind === 'query' ? displayName(singleChildName(node, 'DISchema')) : undefined)
+    const sqlName = transform === 'SQL' ? uiName(node) ?? displayName(singleChildName(node, 'DISchema')) : null;
+    const label = (sqlName && show(sqlName).state === 'visible' ? sqlName : undefined)
+      ?? (kind === 'query' ? displayName(singleChildName(node, 'DISchema')) : undefined)
       ?? (kind === 'source' || kind === 'databaseTarget' ? referenceInfo?.name : undefined)
       ?? (kind === 'unknown' ? undefined : uiName(node))
       ?? referenceInfo?.name
       ?? (nodeOutputs.length === 1 && kind !== 'unknown' ? displayName(nodeOutputs[0]!.name) : undefined)
-      ?? (inspect ? namedTransform(node) : undefined)
+      ?? transform
       ?? (kind === 'merge' ? 'Merge' : kind === 'unknown' ? xmlTag : `${nodeLabels[kind]} ${ordinal + 1}`);
-    if (kind === 'unknown') report('NODE_UNSUPPORTED', `Node ${ordinal + 1} uses an unsupported transform.`, flowId, id);
+    if (kind === 'unknown' && !transform) report('NODE_UNSUPPORTED', `Node ${ordinal + 1} uses an unsupported transform.`, flowId, id);
     return { id, kind, label, tag: xmlTag, inputs, outputs: nodeOutputs.map(({ port }) => port),
       fields, queryFields: query?.fields.length, query, metadata: referenceInfo, properties: readProperties(node) };
   });

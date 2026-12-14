@@ -1,5 +1,6 @@
 import { definitionLabels, nodeLabels } from './bods/types.ts';
-import type { Definition, Step } from './bods/types.ts';
+import type { Definition, Port, Step } from './bods/types.ts';
+import type { Annotation, CaseDetail } from './bods/transformXml.ts';
 
 export interface Point { x: number; y: number }
 export interface GraphItem {
@@ -8,12 +9,15 @@ export interface GraphItem {
   type: string;
   tone: string;
   openId?: string;
+  ports?: readonly Port[];
 }
 export interface Connector {
   id: string;
   source: string;
   target: string;
   branch?: 'Try' | 'Catch' | 'Member';
+  outputId?: string;
+  label?: string;
 }
 export interface Diagram {
   nodes: GraphItem[];
@@ -22,16 +26,26 @@ export interface Diagram {
 }
 
 export const nodeSize = { width: 208, height: 64 };
+export const portHeight = 22;
+export const annotationSize = { width: 238, height: 106 };
+
+export function graphNodeSize(item: GraphItem) {
+  return { width: nodeSize.width, height: nodeSize.height + (item.ports?.length ?? 0) * portHeight };
+}
 
 export function makeDiagram(definition: Definition, definitions: ReadonlyMap<string, Definition>,
-  inspection?: ReadonlyMap<string, { transform?: string }>): Diagram {
-  if (definition.kind === 'dataflow') return {
-    nodes: definition.nodes.map((node) => ({
-      id: node.id, label: node.label, type: inspection?.get(node.id)?.transform ?? nodeLabels[node.kind], tone: node.kind, openId: node.id,
-    })),
-    edges: [...definition.edges],
-    vertical: false,
-  };
+  inspection?: ReadonlyMap<string, { transform?: string; caseDetail?: CaseDetail }>): Diagram {
+  if (definition.kind === 'dataflow') {
+    const casePorts = new Map<string, string>();
+    const nodes = definition.nodes.map(node => {
+      const detail = inspection?.get(node.id);
+      const ports = detail?.caseDetail?.branches.length ? node.outputs : undefined;
+      for (const port of ports ?? []) casePorts.set(port.id, port.label);
+      return { id: node.id, label: node.label, type: detail?.transform ?? nodeLabels[node.kind],
+        tone: ports ? 'case' : detail?.transform === 'SQL' ? 'source' : node.kind, openId: node.id, ports };
+    });
+    return { nodes, edges: definition.edges.map(edge => ({ ...edge, label: casePorts.get(edge.outputId) })), vertical: false };
+  }
 
   const nodes: GraphItem[] = [];
   const edges: Connector[] = [];
@@ -110,15 +124,39 @@ export function layoutDiagram(diagram: Diagram): { positions: Map<string, Point>
   }
   let maxLane = 0;
   for (const lane of lanes.values()) maxLane = Math.max(maxLane, lane.length);
+  const items = new Map(diagram.nodes.map(item => [item.id, item]));
+  const heights = new Map([...lanes].map(([rank, lane]) => [rank, lane.reduce((height, id) => height + graphNodeSize(items.get(id)!).height + 42, -42)]));
+  let maxHeight = 0;
+  for (const height of heights.values()) maxHeight = Math.max(maxHeight, height);
   const positions = new Map<string, Point>();
   for (const [rank, lane] of lanes) {
+    let y = (maxHeight - heights.get(rank)!) / 2;
     for (const [offset, id] of lane.entries()) {
       const index = offset + (maxLane - lane.length) / 2;
       const point = diagram.vertical
         ? { x: index * (nodeSize.width + 50), y: rank * (nodeSize.height + 68) }
-        : { x: rank * (nodeSize.width + 104), y: index * (nodeSize.height + 42) };
+        : { x: rank * (nodeSize.width + 104), y };
       positions.set(id, point);
+      y += graphNodeSize(items.get(id)!).height + 42;
     }
   }
   return { positions, hasCycle };
+}
+
+export function layoutAnnotations(notes: readonly Annotation[], diagram: Diagram, positions: ReadonlyMap<string, Point>) {
+  let startX = 0;
+  let bottom = -32;
+  for (const item of diagram.nodes) {
+    const point = positions.get(item.id);
+    if (!point) continue;
+    startX = Math.min(startX, point.x);
+    bottom = Math.max(bottom, point.y + graphNodeSize(item).height);
+  }
+  for (const note of notes) if (note.position) bottom = Math.max(bottom, note.position.y + annotationSize.height);
+  let unpositioned = 0;
+  return new Map(notes.map(note => {
+    if (note.position) return [note.id, note.position];
+    const index = unpositioned++;
+    return [note.id, { x: startX + (index % 3) * (annotationSize.width + 24), y: bottom + 32 + Math.floor(index / 3) * (annotationSize.height + 20) }];
+  }));
 }

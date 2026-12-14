@@ -234,6 +234,47 @@ test('compiled host with simulated VS Code editors and real bundled preview', as
     await until(() => heading() === 'DF_EXTENDED' && canvas('Pivot')?.getAttribute('aria-pressed') === 'true');
     doubleClick(canvas('Pivot'));
     await until(() => heading() === 'Pivot' && doc.querySelector('main').textContent.includes('Pivot configuration'));
+
+    const transforms = readFileSync(new URL('../fixtures/sql-case-viewer.xml', import.meta.url), 'utf8');
+    edit(a, transforms);
+    await until(() => heading() === 'DF_SQL_MERGE' && doc.querySelectorAll('main [data-annotation]').length === 1);
+    cursor(a, 'Keep all five inputs');
+    await until(() => doc.querySelector('[data-annotation][aria-pressed=true]') && doc.querySelector('.inspector-panel .annotation-text'));
+    const note = doc.querySelector('main [data-annotation]');
+    note.click();
+    await until(() => a.ranges[0]?.start === transforms.indexOf('<DIAnnotation name="Review note"'));
+    assert.equal(doc.querySelector('.inspector-panel .annotation-text').textContent, 'Review & confirm.\r\n  Keep all five inputs < 1 day old.');
+    button('Hide annotations').click();
+    await until(() => !doc.querySelector('main [data-annotation]'));
+
+    cursor(a, 'database_type="PostgreSQL"');
+    await until(() => heading() === 'SQL_ONE' && doc.querySelector('main .sql-configuration select')?.value === '1');
+    button('Copy SQL').click();
+    await until(() => copied === "SELECT ITEM_ID, 'N' AS FLAG\n  FROM LAB.ITEMS");
+    button('Reveal SQL configuration').click();
+    await until(() => a.ranges[0]?.start === transforms.indexOf('<SQLText database_type="PostgreSQL"'));
+    const sqlColumn = transforms.indexOf('<DIElement name="FLAG"', transforms.indexOf('<DISchema name="ONE"'));
+    a.selection.active = sqlColumn;
+    selection.emit({ textEditor: a });
+    await until(() => doc.querySelector('main .sql-inspector tr[data-selected]')?.textContent.includes('FLAG'));
+    doc.querySelector('main .sql-inspector tr[data-selected] button').click();
+    await until(() => a.ranges[0]?.start === sqlColumn);
+    doc.querySelector('[aria-label="Back to parent object"]').click();
+    await until(() => heading() === 'DF_SQL_MERGE' && button('Show annotations'));
+    assert.equal(doc.querySelectorAll('main [data-edge]').length, 7);
+
+    cursor(a, '<DIDataflow name="DF_CASE_ROUTING"');
+    await until(() => heading() === 'DF_CASE_ROUTING' && doc.querySelectorAll('main [data-annotation]').length === 3);
+    assert.deepEqual([...doc.querySelectorAll('main .edge-port-label')].map(edge => edge.textContent), ['Case_CREATE', 'Case_EXTEND', 'Case_DROPPED']);
+    assert.equal(doc.querySelectorAll('main [data-output-port]').length, 3);
+    cursor(a, 'name="Case_EXTEND" value=');
+    await until(() => heading() === 'Case Operation' && doc.querySelector('main .case-branch[data-highlighted=true]')?.textContent.includes('EXTEND'));
+    const activeBranch = doc.querySelector('main .case-branch[data-highlighted=true]');
+    activeBranch.querySelector('button').click();
+    await until(() => a.ranges[0]?.start === transforms.indexOf('<DISwitch label="EXTEND"'));
+    assert.equal(doc.querySelector('main .case-default').parentElement.textContent, 'DROPPEDDefault');
+    [...doc.querySelectorAll('main .case-inspector button')].find(item => item.textContent === 'Schema').click();
+    await until(() => doc.querySelector('main .case-inspector').textContent.includes('Derived branch schema'));
     close.emit(a.document);
     assert.equal(selection.listeners.size, 1);
     close.emit(b.document);

@@ -14,7 +14,7 @@ When requirements conflict, do not silently expand the scope or invent XML synta
 
 ## Current milestone and scope
 
-The current branch delivers **v0.1.4** under `VSCODE_EXTENSION_SPEC.md`. Preserve the standalone v0.1.3 application and its editing safeguards. The user authorized experimental direct-column corrections and Save As on eligible reference-only XML before native acceptance. Keep literal replacements restricted to the reviewed synthetic trial. Treat v0.1.0 and v0.1.1 as internal checkpoints within that delivery. Check the actual repository and completed tests before claiming progress.
+The current branch delivers **v0.1.4** under `VSCODE_EXTENSION_SPEC.md`, including the annotation, SQL and Case inspection features from standalone v0.2.4. Preserve the standalone v0.1.3 application on this branch and its editing safeguards. The user authorized experimental direct-column corrections and Save As on eligible reference-only XML before native acceptance. Keep literal replacements restricted to the reviewed synthetic trial. Treat v0.1.0 and v0.1.1 as internal checkpoints within that delivery. Check the actual repository and completed tests before claiming progress.
 
 | Version | Scope | Status at handoff |
 | --- | --- | --- |

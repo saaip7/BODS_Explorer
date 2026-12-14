@@ -12,6 +12,7 @@
 !/tests/fixtures/malformed.xml
 !/tests/fixtures/viewer.xml
 !/tests/fixtures/extended-viewer.xml
+!/tests/fixtures/sql-case-viewer.xml
 .env
 .env.*
 *.pem

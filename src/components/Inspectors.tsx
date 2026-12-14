@@ -12,14 +12,16 @@ export function fieldType(field: Field): string {
   return quantity === null ? type : `${type}(${quantity})`;
 }
 
-export function Fields({ fields, selected, select, sourceId, queryColumns }: { sourceId?: string; queryColumns?: boolean; fields: readonly Field[]; selected?: number; select?: (field: number) => void }) {
+export function Fields({ fields, selected, select, sourceId, queryColumns, fieldOffset = 0 }: {
+  sourceId?: string; queryColumns?: boolean; fields: readonly Field[]; selected?: number; select?: (field: number) => void; fieldOffset?: number;
+}) {
   const source = useSource();
   const table = useRef<HTMLTableElement>(null);
   const selection = source?.selected;
   if (source && sourceId) {
     const part = queryColumns ? 'Mapping' : 'Column';
-    if (selection?.id === sourceId && selection.field !== undefined) selected = selection.field;
-    select = field => source.reveal({ id: sourceId, part, field });
+    if (selection?.id === sourceId && selection.field !== undefined) selected = selection.field - fieldOffset;
+    select = field => source.reveal({ id: sourceId, part, field: field + fieldOffset });
   }
   useEffect(() => {
     if (source && selected !== undefined) table.current?.querySelector('tr[data-selected]')?.scrollIntoView?.({ block: 'nearest' });
@@ -97,7 +99,9 @@ export function QueryInspector({ node, flow, definitions, initialField, open }: 
   const cursor = source?.cursor;
   useLayoutEffect(() => {
     if (cursor?.id !== node.id || !cursor.part) return;
-    setActive(cursor.part === 'Column' || cursor.part === 'Metadata' ? 'Mapping' : cursor.part);
+    const clause = clauseNames.find(name => name === cursor.part);
+    if (clause) setActive(clause);
+    else if (cursor.part === 'Column' || cursor.part === 'Metadata' || cursor.part === 'Mapping') setActive('Mapping');
     if (cursor.field !== undefined) setFieldIndex(cursor.field);
   }, [cursor, node.id]);
   const session = useMappings();

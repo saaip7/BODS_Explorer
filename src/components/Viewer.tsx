@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { definitionLabels, nodeLabels } from '../bods/types.ts';
 import type { Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
 import type { ObjectDetail } from '../bods/inspection.ts';
+import type { Annotation } from '../bods/transformXml.ts';
 import { makeDiagram } from '../layout.ts';
 import { ExtendedInspector } from './ExtendedInspector.tsx';
 import { FlowCanvas } from './FlowCanvas.tsx';
@@ -16,9 +17,10 @@ import type { Selection } from './ObjectExplorer.tsx';
 interface Tab { id: string; from?: string; field?: number; revision?: number }
 interface SearchHit { id: string; label: string; context: string; field?: number }
 
-function items(model: ExplorerModel) {
+function items(model: ExplorerModel, annotations?: ReadonlyMap<string, readonly Annotation[]>) {
   const nodes = new Map<string, { node: FlowNode; flow: Definition }>();
   const steps = new Map<string, { step: Step; flow: Definition }>();
+  const notes = new Map<string, { annotation: Annotation; flow: Definition }>();
   const hits: SearchHit[] = [];
   for (const definition of model.definitions) {
     hits.push({ id: definition.id, label: definition.label, context: definitionLabels[definition.kind] });
@@ -28,6 +30,10 @@ function items(model: ExplorerModel) {
       node.query?.fields.forEach(({ name }, field) => hits.push({ id: node.id, label: name, context: node.label, field }));
     }
     for (const { name } of definition.fields) hits.push({ id: definition.id, label: name, context: definition.label });
+    for (const annotation of annotations?.get(definition.id) ?? []) {
+      notes.set(annotation.id, { annotation, flow: definition });
+      hits.push({ id: annotation.id, label: annotation.label, context: definition.label });
+    }
     const blocks = [definition.steps];
     for (const block of blocks) for (const step of block) {
       steps.set(step.id, { step, flow: definition });
@@ -35,7 +41,16 @@ function items(model: ExplorerModel) {
       if (step.nested) blocks.push(step.nested);
     }
   }
-  return { nodes, steps, hits };
+  return { nodes, steps, notes, hits };
+}
+
+function AnnotationInspector({ annotation }: { annotation: Annotation }) {
+  return <div className="annotation-inspector">
+    <p className="object-type">Annotation · Read-only</p>
+    <h3>{annotation.label}</h3>
+    {annotation.text.state === 'visible' ? <p className="annotation-text">{annotation.text.text}</p>
+      : <p className="muted">{annotation.text.state === 'protected' ? 'Annotation text withheld.' : 'Annotation text unavailable.'}</p>}
+  </div>;
 }
 
 function ResizeHandle({ side, width, resize }: { side: 'left' | 'right'; width: number; resize: (width: number) => void }) {
@@ -78,13 +93,16 @@ function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field
   </div>;
 }
 
-export function Viewer({ filename, model, details }: { filename: string; model: ExplorerModel; details?: ReadonlyMap<string, ObjectDetail> }) {
+export function Viewer({ filename, model, details, annotations }: {
+  filename: string; model: ExplorerModel; details?: ReadonlyMap<string, ObjectDetail>;
+  annotations?: ReadonlyMap<string, readonly Annotation[]>;
+}) {
   const session = useMappings();
   const source = useSource();
   const compact = source && window.innerWidth < 960;
   const cursor = source?.cursor;
   const [views] = useState(() => source ? new Map<string, CanvasView>() : undefined);
-  const index = useMemo(() => items(model), [model]);
+  const index = useMemo(() => items(model, annotations), [model, annotations]);
   const first = model.definitions.find(({ kind }) => kind === 'job') ?? model.definitions.find(({ kind }) => kind === 'workflow')
     ?? model.definitions.find(({ kind }) => kind === 'dataflow') ?? model.definitions.find(({ kind }) => kind === 'datastore') ?? model.definitions[0];
   const [tabs, setTabs] = useState<Tab[]>(first ? [{ id: first.id }] : []);
@@ -96,22 +114,25 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
   const [leftWidth, setLeftWidth] = useState(244);
   const [rightWidth, setRightWidth] = useState(268);
   const openSequence = useRef(0);
+  const canvasSelections = useRef(new Map<string, string>());
 
   const describe = (id: string) => {
     const definition = model.definitionsById.get(id);
     const found = index.nodes.get(id);
     const step = index.steps.get(id)?.step;
+    const note = index.notes.get(id);
     const detail = details?.get(id);
     if (definition) return { label: definition.label, type: definitionLabels[definition.kind] };
     if (found) return { label: found.node.label, type: detail?.transform ?? nodeLabels[found.node.kind] };
     if (step && detail) return { label: detail.title, type: step.kind === 'script' ? 'Script' : 'Control step' };
+    if (note) return { label: note.annotation.label, type: 'Annotation' };
     return { label: filename, type: 'XML export' };
   };
 
-  function activate(id: string) {
+  function activate(id: string, restoreSelection = true) {
     setActive(id);
     setTreeKey(id);
-    setFocused(undefined);
+    setFocused(restoreSelection ? canvasSelections.current.get(id) : undefined);
   }
 
   function open(id: string, field?: number, parent?: string, fromCursor = false) {
@@ -120,7 +141,8 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
       source.reveal(field === undefined ? { id } : { id, field, part });
     }
     if (id === 'file') { activate(id); return; }
-    const from = parent ?? index.nodes.get(id)?.flow.id ?? index.steps.get(id)?.flow.id ?? (active !== id && active !== 'file' ? active : undefined);
+    const from = parent ?? index.nodes.get(id)?.flow.id ?? index.steps.get(id)?.flow.id ?? index.notes.get(id)?.flow.id
+      ?? (active !== id && active !== 'file' ? active : undefined);
     const revision = field === undefined ? undefined : ++openSequence.current;
     setTabs((current) => {
       const existing = current.find((tab) => tab.id === id);
@@ -129,7 +151,7 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
         ? current.map((tab) => tab.id === id ? { ...tab, field, revision } : tab)
         : [...current, { id, from, field, revision }];
     });
-    activate(id);
+    activate(id, !fromCursor);
   }
 
   useLayoutEffect(() => {
@@ -139,8 +161,14 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
     if (owner && !part && active === id) return;
     if (owner && !part) {
       open(owner, undefined, undefined, true);
+      canvasSelections.current.set(owner, id);
       setFocused(id);
       setTreeKey(owner + '/' + id);
+      const detail = details?.get(id);
+      if (index.notes.has(id) || detail?.sql || detail?.caseDetail) {
+        setRightOpen(true);
+        if (compact) setLeftOpen(false);
+      }
     } else {
       open(id, field, owner, true);
     }
@@ -172,6 +200,7 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
   const definition = model.definitionsById.get(active);
   const nodeView = index.nodes.get(active);
   const stepView = index.steps.get(active);
+  const annotationView = index.notes.get(active);
   const activeDetail = details?.get(active);
   const currentTab = tabs.find((tab) => tab.id === active);
   const parent = currentTab?.from;
@@ -179,12 +208,13 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
   const diagram = useMemo(() => definitionGraph && makeDiagram(definitionGraph, model.definitionsById, details), [definitionGraph, model.definitionsById, details]);
   const selectedNode = focused ? index.nodes.get(focused)?.node : nodeView?.node;
   const selectedStep = focused ? index.steps.get(focused)?.step : undefined;
+  const selectedNote = focused ? index.notes.get(focused) : undefined;
   const selectedDefinition = focused ? model.definitionsById.get(focused) : definition;
   const focusedDetail = focused ? details?.get(focused) : undefined;
   const focusedFlow = focused ? index.nodes.get(focused)?.flow : undefined;
   const diagnosticOwner = focused
-    ? index.nodes.get(focused)?.flow.id ?? index.steps.get(focused)?.flow.id ?? selectedDefinition?.id
-    : nodeView?.flow.id ?? definition?.id;
+    ? index.nodes.get(focused)?.flow.id ?? index.steps.get(focused)?.flow.id ?? selectedNote?.flow.id ?? selectedDefinition?.id
+    : nodeView?.flow.id ?? annotationView?.flow.id ?? definition?.id;
   const warnings = diagnosticOwner ? model.diagnostics.filter((item) => item.definitionId === diagnosticOwner &&
     (!selectedNode || !item.nodeId || item.nodeId === selectedNode.id)) : model.diagnostics;
   const clamp = (width: number) => Math.min(530, Math.max(175, width));
@@ -224,10 +254,11 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
             {nodeView?.node.query && <span>{nodeView.node.query.fields.length} output fields</span>}
           </div>
         </header>
-        {diagram && <FlowCanvas key={active} diagram={diagram} views={views} flowId={active} selectedId={focused} select={(id) => {
+        {diagram && <FlowCanvas key={active} diagram={diagram} views={views} flowId={active} selectedId={focused} annotations={annotations?.get(active)} select={(id) => {
           source?.reveal({ id });
+          canvasSelections.current.set(active, id);
           setFocused(id);
-          if (!compact || details?.has(id)) {
+          if (!compact || details?.has(id) || index.notes.has(id)) {
             setRightOpen(true);
             if (compact) setLeftOpen(false);
           }
@@ -236,9 +267,10 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
         {nodeView?.node.query && <QueryInspector key={`${active}/${currentTab?.revision ?? 0}`} node={nodeView.node}
           flow={nodeView.flow} definitions={model.definitionsById} initialField={currentTab?.field} open={(id) => open(id)} />}
         {nodeView && !nodeView.node.query && <div className="detail-content detail-scroll">
-          <NodeInspector node={nodeView.node} definitions={model.definitionsById} open={open} transform={activeDetail?.transform} />
+          {!activeDetail?.sql && !activeDetail?.caseDetail && <NodeInspector node={nodeView.node} definitions={model.definitionsById} open={open} transform={activeDetail?.transform} />}
           {activeDetail && <ExtendedInspector data={activeDetail} allDetails={details} node={nodeView.node} flow={nodeView.flow} definitions={model.definitionsById} open={open} />}
         </div>}
+        {annotationView && <div className="detail-content detail-scroll"><AnnotationInspector annotation={annotationView.annotation} /></div>}
         {stepView && activeDetail && <div className="detail-content detail-scroll">
           {!activeDetail.script && <StepInspector step={stepView.step} open={open} extended />}
           <ExtendedInspector data={activeDetail} definitions={model.definitionsById} open={open} />
@@ -260,7 +292,8 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
         <aside className="inspector-panel" aria-label="Object Inspector">
           <h2 className="pane-heading">Inspector</h2>
           <div className="inspector-scroll">
-            {selectedNode && <NodeInspector node={selectedNode} definitions={model.definitionsById} open={open} transform={(focusedDetail ?? activeDetail)?.transform} />}
+            {selectedNote && <AnnotationInspector annotation={selectedNote.annotation} />}
+            {selectedNode && !(focusedDetail ?? activeDetail)?.sql && !(focusedDetail ?? activeDetail)?.caseDetail && <NodeInspector node={selectedNode} definitions={model.definitionsById} open={open} transform={(focusedDetail ?? activeDetail)?.transform} />}
             {selectedStep && <StepInspector step={selectedStep} open={open} extended={!!focusedDetail} />}
             {focusedDetail && <ExtendedInspector data={focusedDetail} allDetails={details} node={selectedNode} flow={focusedFlow} definitions={model.definitionsById} open={open} />}
             {selectedDefinition && <><p className="object-type">{definitionLabels[selectedDefinition.kind]}</p><h3 className="inspector-title">{selectedDefinition.label}</h3>
@@ -272,7 +305,7 @@ export function Viewer({ filename, model, details }: { filename: string; model: 
               {focused && selectedDefinition.id !== active && ['datastore', 'table', 'fileFormat', 'scriptFunction', 'unknown'].includes(selectedDefinition.kind)
                 && <DefinitionInspector definition={selectedDefinition} definitions={model.definitionsById} open={(id) => open(id)} />}
             </>}
-            {!selectedNode && !selectedStep && !selectedDefinition && <p className="muted">Select an object to inspect it.</p>}
+            {!selectedNode && !selectedStep && !selectedNote && !annotationView && !selectedDefinition && <p className="muted">Select an object to inspect it.</p>}
             {warnings.length > 0 && <details className="warning-list" open>
               <summary><AlertTriangle size={15} /> Warnings ({warnings.length})</summary>
               <ul>{warnings.map(({ code, message, definitionId, nodeId }, indexInList) =>

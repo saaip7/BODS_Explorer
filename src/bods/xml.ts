@@ -114,7 +114,7 @@ export function readProperties(element: Element): Property[] {
 
 const protectedAttribute = /password|passwd|credential|account|user(?:name|_id)?$|secret|token|connection|endpoint|server|host|database|repository|(?:^|_)port$|path|location|filename|file_name|root_dir|sql_text/i;
 
-export function expressionPolicy(root: Element): (text: string | null) => SafeText {
+export function expressionPolicy(root: Element, allowSqlDatastoreReferences = false): (text: string | null) => SafeText {
   const protectedValues = new Set<string>();
   const remember = (value: string | null) => {
     if (value && /[\p{L}\p{N}]/u.test(value) && !/^(?:yes|no|true|false|local)$/i.test(value)) protectedValues.add(value.toLowerCase());
@@ -135,7 +135,16 @@ export function expressionPolicy(root: Element): (text: string | null) => SafeTe
     }
   }
   for (const attr of descendants(root, 'DIAttribute')) {
-    if (protectedAttribute.test(attr.getAttribute('name') ?? '')) remember(attr.getAttribute('value'));
+    const name = attr.getAttribute('name') ?? '';
+    const container = attr.parentElement;
+    const node = container?.parentElement;
+    const transforms = node?.parentElement;
+    const flow = transforms?.parentElement;
+    // A logical reference on a SQL transform is separate from datastore connection settings.
+    if (allowSqlDatastoreReferences && name === 'database_datastore' && container && tag(container) === 'DIAttributes'
+      && node && tag(node) === 'DITransformCall' && node.getAttribute('name') === 'SQL'
+      && transforms && tag(transforms) === 'DITransforms' && flow && tag(flow) === 'DIDataflow' && flow.parentElement === root) continue;
+    if (protectedAttribute.test(name)) remember(attr.getAttribute('value'));
   }
   const sensitiveLiteral = /(?:\b(?:https?|ftp|file|jdbc|odbc|ldap|smb):|\\\\|\b[A-Z]:[\\/]|['"](?:\.{0,2}\/|\\)|[\w.-]+@[\w.-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:password|passwd|pwd|credential|token|secret|api[_-]?key|connection[_-]?string)\s*[:=(]|<\s*\/?(?:script|img|iframe|object)\b)/i;
   return (text) => {

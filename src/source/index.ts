@@ -1,5 +1,6 @@
 import { inspectWorking } from '../bods/inspection.ts';
 import { parseWorkspace } from '../bods/parse.ts';
+import { annotationElements, caseSwitches, sqlConfigurationElements } from '../bods/transformXml.ts';
 import type { ClauseName, Field } from '../bods/types.ts';
 import { attributes, children, schemaColumns } from '../bods/xml.ts';
 import { scanSource } from './positions.ts';
@@ -8,7 +9,7 @@ import type { SourceRef } from './positions.ts';
 export interface Destination {
   id: string;
   field?: number;
-  part?: ClauseName | 'Mapping' | 'Metadata' | 'Column';
+  part?: ClauseName | 'Mapping' | 'Metadata' | 'Column' | 'Case branch' | 'SQL configuration';
   entry?: number;
 }
 export const keyOf = (dest: Destination) => JSON.stringify([dest.id, dest.field, dest.part, dest.entry]);
@@ -27,7 +28,7 @@ export function indexDocument(text: string, document: string, version: number) {
     if (el.tagName !== ref.tag || el !== parent.children[ref.ordinal]) throw new Error('XML index path mismatch.');
     source.set(el, ref);
   }
-  const { model, details } = inspectWorking(workspace, (step, element) => steps.set(element, step.id));
+  const { model, details, annotations } = inspectWorking(workspace, (step, element) => steps.set(element, step.id));
   const visual = new Map<number, Destination>();
   const ranges = new Map<string, SourceRef>();
   const identities = new Map<string, string>();
@@ -62,19 +63,43 @@ export function indexDocument(text: string, document: string, version: number) {
     link(xml, { id: def.id }, scope);
     if (def.kind === 'table') columns(def.id, def.fields, children(xml, 'DIColumn'), scope);
     if (def.kind === 'fileFormat') columns(def.id, def.fields, schemaColumns(xml), scope);
+    if (annotations.has(def.id)) annotationElements(xml).forEach((annotation, entry) => {
+      const note = annotations.get(def.id)?.[entry];
+      if (!note) return;
+      owners.set(note.id, def.id);
+      link(annotation, { id: note.id }, scope && note.label === annotation.getAttribute('name')
+        ? JSON.stringify([scope, 'annotation', note.label]) : undefined);
+    });
     const transforms = children(xml, 'DITransforms').flatMap(group => Array.from(group.children));
     def.nodes.forEach((node, position) => {
       const el = transforms[position]!;
       const { id, query } = node;
+      const detail = details.get(id);
       owners.set(id, def.id);
-      const nodeScope = scope && (node.kind !== 'unknown' || details.get(id)?.transform) &&
+      const nodeScope = scope && (node.kind !== 'unknown' || detail?.transform) &&
         def.nodes.filter(other => other.kind === node.kind && other.label === node.label).length === 1
         ? JSON.stringify([scope, node.kind, node.label, node.metadata?.datastore, node.metadata?.owner]) : undefined;
       link(el, { id }, nodeScope);
       if (!query) {
-        const fields = node.kind === 'merge' ? schemaColumns(el)
+        const fields = detail?.sql ? children(el, 'DISchema').flatMap(schema => children(schema, 'DIElement'))
+          : node.kind === 'merge' ? schemaColumns(el)
           : children(el, 'DIOutputView').flatMap(view => children(view, 'DIElement'));
         if (node.fields.length === fields.length) columns(id, node.fields, fields, nodeScope);
+        if (detail?.sql) sqlConfigurationElements(el).forEach((element, entry) => {
+          const config = detail.sql?.configurations[entry];
+          link(element, { id, part: 'SQL configuration', entry }, nodeScope && config?.databaseType
+            ? JSON.stringify([nodeScope, 'sql', config.databaseType, config.databaseVersion]) : undefined);
+        });
+        if (detail?.caseDetail) caseSwitches(el)?.forEach((element, entry) => {
+          const branch = detail.caseDetail?.branches[entry];
+          const dest = { id, part: 'Case branch', entry } as const;
+          link(element, dest, nodeScope && branch?.output ? JSON.stringify([nodeScope, 'case', branch.output]) : undefined);
+          // The UI may mirror the switch by its exact, unique local output name.
+          const output = element.getAttribute('outputView');
+          if (!output || detail.caseDetail?.branches.filter(item => item.output === output).length !== 1) return;
+          const mirrors = attributes(el, 'DIUIOptions').filter(attr => attr.getAttribute('name') === output);
+          if (mirrors.length === 1) visual.set(source.get(mirrors[0]!)!.id, dest);
+        });
         return;
       }
       const selects = children(el, 'DISelect');
@@ -137,5 +162,5 @@ export function indexDocument(text: string, document: string, version: number) {
   function restore(token?: string) {
     return token ? unique.get(token) ?? undefined : undefined;
   }
-  return { model, details, owners, destination, identity, restore, range: (dest: Destination) => ranges.get(keyOf(dest)) };
+  return { model, details, annotations, owners, destination, identity, restore, range: (dest: Destination) => ranges.get(keyOf(dest)) };
 }

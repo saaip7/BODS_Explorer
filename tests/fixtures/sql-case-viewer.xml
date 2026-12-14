@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataIntegratorExport>
+  <DITable name="REVIEW_LOG" datastore="DS_SYNTHETIC" owner="LAB_REFERENCE">
+    <DIColumn name="REFERENCE_ONLY" datatype="INT"/>
+  </DITable>
+  <DITable name="REVIEW_LOG" datastore="DS_SYNTHETIC" owner="LAB_TRANSFORM">
+    <DIColumn name="ITEM_ID" datatype="INT"/><DIColumn name="FLAG" datatype="VARCHAR" size="1"/>
+  </DITable>
+  <DIDataflow name="DF_SQL_MERGE">
+    <DIUIOptions><DIAnnotation name="Review note"><DIAttribute name="ObjectDesc" value="Review &amp; confirm.&#xD;&#xA;  Keep all five inputs &lt; 1 day old."/></DIAnnotation></DIUIOptions>
+    <DITransforms>
+      <DITransformCall name="SQL" typeId="24">
+        <DIUIOptions><DIAttribute name="ui_display_name" value="SQL_ONE"/></DIUIOptions>
+        <DISchema name="ONE"><DIElement name="ITEM_ID" datatype="INT"/><DIElement name="FLAG" datatype="VARCHAR" size="1"/></DISchema>
+        <DIAttributes>
+          <DIAttribute name="database_datastore" value="DS_SYNTHETIC"/><DIAttribute name="array_fetch_size" value="1000"/>
+          <DIAttribute name="cache" value="no"/><DIAttribute name="sql_transform_configuration_enabled" value="yes"/>
+          <DIAttribute name="sql_transform_configurations" hasNestedXMLTree="true"><SQLTexts>
+            <SQLText database_type="SQL Server" database_version="16.0"><sql_text>SELECT ITEM_ID, 'Y' AS FLAG&#xD;&#xA;  FROM LAB.ITEMS&#xA; WHERE SCORE &gt;= 5 AND SCORE &lt; 9;  </sql_text></SQLText>
+            <SQLText database_type="PostgreSQL" database_version="15"><sql_text><![CDATA[SELECT ITEM_ID, 'N' AS FLAG
+  FROM LAB.ITEMS]]></sql_text></SQLText>
+          </SQLTexts></DIAttribute>
+        </DIAttributes>
+      </DITransformCall>
+      <DITransformCall name="SQL" typeId="24"><DISchema name="TWO"><DIElement name="ITEM_ID" datatype="INT"/><DIElement name="FLAG" datatype="VARCHAR" size="1"/></DISchema></DITransformCall>
+      <DITransformCall name="SQL" typeId="24"><DISchema name="THREE"><DIElement name="ITEM_ID" datatype="INT"/><DIElement name="FLAG" datatype="VARCHAR" size="1"/></DISchema></DITransformCall>
+      <DITransformCall name="SQL" typeId="24"><DISchema name="FOUR"><DIElement name="ITEM_ID" datatype="INT"/><DIElement name="FLAG" datatype="VARCHAR" size="1"/></DISchema></DITransformCall>
+      <DITransformCall name="SQL" typeId="24"><DISchema name="FIVE"><DIElement name="ITEM_ID" datatype="INT"/><DIElement name="FLAG" datatype="VARCHAR" size="1"/></DISchema></DITransformCall>
+      <DITransformCall name="Merge"><DIInputView name="ONE"/><DIInputView name="TWO"/><DIInputView name="THREE"/><DIInputView name="FOUR"/><DIInputView name="FIVE"/><DISchema name="MERGED"/></DITransformCall>
+      <DIQuery><DISchema name="QR_REVIEW"><DIElement name="ITEM_ID" datatype="INT"/><DIElement name="FLAG" datatype="VARCHAR" size="1"/></DISchema>
+        <DISelect><DIProjection><DIExpression expr="MERGED.ITEM_ID"/><DIExpression expr="MERGED.FLAG"/></DIProjection><DIFrom><DITableSpec name="MERGED"/></DIFrom></DISelect>
+      </DIQuery>
+      <DIDatabaseTableTarget datastoreName="DS_SYNTHETIC" ownerName="LAB_TRANSFORM" tableName="REVIEW_LOG"><DIInputView name="QR_REVIEW"/></DIDatabaseTableTarget>
+    </DITransforms>
+  </DIDataflow>
+  <DIDataflow name="DF_CASE_ROUTING">
+    <DIUIOptions>
+      <DIAnnotation name="Decision"><DIAttribute name="ObjectDesc" value="Review the three distinct outputs."/></DIAnnotation>
+      <DIAnnotation name="New items"><DIAttribute name="ObjectDesc" value="CREATE receives the low scores."/></DIAnnotation>
+      <DIAnnotation name="Archive" x="24" y="-180"><DIAttribute name="ObjectDesc" value="The final branch is the explicit default."/></DIAnnotation>
+    </DIUIOptions>
+    <DITransforms>
+      <DITransformCall name="SQL" typeId="24">
+        <DIUIOptions><DIAttribute name="ui_display_name" value="SQL_COMPARE"/></DIUIOptions>
+        <DISchema name="COMPARE"><DIElement name="ITEM_ID" datatype="INT"/><DIElement name="FLAG" datatype="VARCHAR" size="1"/><DIElement name="SCORE" datatype="INT"/></DISchema>
+        <DIAttributes><DIAttribute name="sql_transform_configurations"><SQLTexts><SQLText database_type="SQL Server" database_version="16.0"><sql_text>SELECT ITEM_ID, FLAG, SCORE FROM LAB.ITEMS</sql_text></SQLText></SQLTexts></DIAttribute></DIAttributes>
+      </DITransformCall>
+      <DITransformCall name="Case_Operation" typeId="24">
+        <DIUIOptions><DIAttribute name="Case_CREATE" value="COMPARE.SCORE &lt; 4"/><DIAttribute name="Case_EXTEND" value="COMPARE.SCORE &gt; 5"/><DIAttribute name="Case_DROPPED" value="DEFAULT"/></DIUIOptions>
+        <DIInputView name="COMPARE"/><DISchema name="CASE_DECLARATION"/>
+        <DICase>
+          <DISwitch label="CREATE" outputView="Case_CREATE" isDefault="false"><DIExpression expr="COMPARE.SCORE &lt; 5"><COMPARE_OP op="&lt;"><COLUMN_REFERENCE qualifier1="COMPARE" column="SCORE"/><CONSTANT value="5"/></COMPARE_OP></DIExpression></DISwitch>
+          <DISwitch label="EXTEND" outputView="Case_EXTEND" isDefault="false"><DIExpression expr="COMPARE.SCORE &gt; 5"><COMPARE_OP op="&gt;"><COLUMN_REFERENCE qualifier1="COMPARE" column="SCORE"/><CONSTANT value="5"/></COMPARE_OP></DIExpression></DISwitch>
+          <DISwitch label="DROPPED" outputView="Case_DROPPED" isDefault="true"/>
+        </DICase>
+        <DIAttributes><DIAttribute name="Mutually_Exclusive" value="yes"/><DIAttribute name="Preserve_Expression_Order" value="no"/></DIAttributes>
+      </DITransformCall>
+      <DIQuery><DISchema name="QR_CREATE"><DIElement name="ITEM_ID" datatype="INT"/></DISchema><DISelect><DIProjection><DIExpression expr="Case_CREATE.ITEM_ID"/></DIProjection><DIFrom><DITableSpec name="Case_CREATE"/></DIFrom></DISelect></DIQuery>
+      <DIDatabaseTableTarget datastoreName="DS_SYNTHETIC" ownerName="LAB_TRANSFORM" tableName="T_CREATE"><DIInputView name="QR_CREATE"/></DIDatabaseTableTarget>
+      <DIQuery><DISchema name="QR_EXTEND"><DIElement name="ITEM_ID" datatype="INT"/></DISchema><DISelect><DIProjection><DIExpression expr="Case_EXTEND.ITEM_ID"/></DIProjection><DIFrom><DITableSpec name="Case_EXTEND"/></DIFrom></DISelect></DIQuery>
+      <DIDatabaseTableTarget datastoreName="DS_SYNTHETIC" ownerName="LAB_TRANSFORM" tableName="T_EXTEND"><DIInputView name="QR_EXTEND"/></DIDatabaseTableTarget>
+      <DIQuery><DISchema name="QR_DROPPED"><DIElement name="ITEM_ID" datatype="INT"/></DISchema><DISelect><DIProjection><DIExpression expr="Case_DROPPED.ITEM_ID"/></DIProjection><DIFrom><DITableSpec name="Case_DROPPED"/></DIFrom></DISelect></DIQuery>
+      <DIDatabaseTableTarget datastoreName="DS_SYNTHETIC" ownerName="LAB_TRANSFORM" tableName="T_DROPPED"><DIInputView name="QR_DROPPED"/></DIDatabaseTableTarget>
+    </DITransforms>
+  </DIDataflow>
+</DataIntegratorExport>
