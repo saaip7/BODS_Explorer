@@ -1,7 +1,7 @@
 import { fieldKey } from '../bods/editor.ts';
 import { MappingEditor, useMappings } from './MappingEditor.tsx';
 import { Copy, ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { clauseNames, nodeLabels } from '../bods/types.ts';
 import type { ClauseName, Definition, Field, FlowNode, Property, SafeText, Step } from '../bods/types.ts';
 import { CatalogSchemaNote, InspectRegisteredDefinition, ReferenceIndicator, useReference } from '../repository/presentation.tsx';
@@ -39,7 +39,7 @@ function Output({ value }: { value: SafeText }) {
   }
 }
 
-async function copy(text: string) {
+export async function copy(text: string) {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
@@ -69,17 +69,19 @@ function exposedFields(node: FlowNode, definitions: ReadonlyMap<string, Definiti
   return [];
 }
 
-export function QueryInspector({ node, flow, definitions, initialField, initialClause, open }: {
+export function QueryInspector({ node, flow, definitions, initialField, initialClause, open, onView }: {
   node: FlowNode;
   flow: Definition;
   definitions: ReadonlyMap<string, Definition>;
   initialField?: number;
-  initialClause?: ClauseName;
+  initialClause?: 'Mapping' | ClauseName | 'Properties';
   open: (id: string) => void;
+  onView?: (field: number, clause: 'Mapping' | ClauseName | 'Properties') => void;
 }) {
   const [active, setActive] = useState<'Mapping' | ClauseName | 'Properties'>(initialClause ?? 'Mapping');
   const [fieldIndex, setFieldIndex] = useState(initialField ?? 0);
   const [copyStatus, setCopyStatus] = useState('');
+  useEffect(() => { onView?.(fieldIndex, active); }, [fieldIndex, active, onView]);
   const session = useMappings();
   const checks = useReference()?.result;
   const address = { flow: flow.id, query: node.id, index: fieldIndex };
@@ -200,20 +202,21 @@ export function DefinitionInspector({ definition, definitions, open }: {
   </div>;
 }
 
-export function NodeInspector({ node, definitions, open }: {
+export function NodeInspector({ node, definitions, open, transform }: {
   node: FlowNode;
   definitions: ReadonlyMap<string, Definition>;
   open: (id: string) => void;
+  transform?: string;
 }) {
   const fields = useReference()?.result?.overlays.get(node.id)?.fields ?? exposedFields(node, definitions);
   const ref = node.metadata;
   const format = ref?.targetId && (node.kind === 'fileSource' || node.kind === 'fileTarget') ? definitions.get(ref.targetId) : undefined;
   return <>
-    <p className="object-type">{nodeLabels[node.kind]}</p><h3 className="inspector-title">{node.label}</h3>
+    <p className="object-type">{transform ?? nodeLabels[node.kind]}</p><h3 className="inspector-title">{node.label}</h3>
     <ReferenceIndicator id={node.id} />
     <CatalogSchemaNote id={node.id} />
     <InspectRegisteredDefinition id={node.id} />
-    {node.kind === 'unknown' && <p className="callout">Unsupported transform <code>{node.tag}</code>.</p>}
+    {node.kind === 'unknown' && !transform && <p className="callout">Unsupported transform <code>{node.tag}</code>.</p>}
     {ref && <>
       <Properties properties={[
         { name: node.kind === 'fileSource' || node.kind === 'fileTarget' ? 'File format' : 'Table', value: ref.name ?? 'Unavailable' },
@@ -234,20 +237,28 @@ export function NodeInspector({ node, definitions, open }: {
   </>;
 }
 
-export function StepInspector({ step, open }: { step: Step; open: (id: string) => void }) {
+export function StepInspector({ step, open, extended }: { step: Step; open: (id: string) => void; extended?: boolean }) {
   if (step.kind === 'call') {
     const outcome = step.outcome;
     return <><h3 className="inspector-title">{step.label}</h3><p className="muted">Call · {outcome.status}</p>
       {outcome.status === 'resolved' && <button className="inline-link" onClick={() => open(outcome.targetId)}>Open definition <ExternalLink size={13} /></button>}</>;
   }
+  if (step.structure) return <>
+    <h3 className="inspector-title">{'label' in step ? step.label : 'Control block'}</h3>
+    <p className="muted">Connections show XML membership. Branch outcomes and scheduling depend on native BODS behavior.</p>
+    <ul className="ports">{(step.nested ?? []).map(child => <li key={child.id}><button className="inline-link" onClick={() => open(child.id)}>
+      {'label' in child ? child.label : child.kind}</button></li>)}</ul>
+  </>;
   if (step.kind === 'try' || step.kind === 'catch') return <>
     <h3 className="inspector-title">{step.kind === 'try' ? 'Try branch' : 'Catch branch'}</h3>
-    <ul className="ports">{step.steps.map((child) => <li key={child.id}>{'label' in child ? child.label : child.kind}</li>)}</ul>
+    <ul className="ports">{step.steps.map((child) => <li key={child.id}>{extended
+      ? <button className="inline-link" onClick={() => open(child.id)}>{'label' in child ? child.label : child.kind}</button>
+      : 'label' in child ? child.label : child.kind}</li>)}</ul>
     {!step.steps.length && <p className="muted">No steps in this branch.</p>}
   </>;
   return <><h3 className="inspector-title">{'label' in step ? step.label : 'Step'}</h3>
-    {step.kind === 'script' ? <>
+    {!extended && (step.kind === 'script' ? <>
       <p className="muted">Script body and values are protected.</p>
       {step.actions?.length ? <ol>{step.actions.map((action, index) => <li key={index}>{action}</li>)}</ol> : null}
-    </> : <p className="muted">Unsupported control step.</p>}</>;
+    </> : <p className="muted">Unsupported control step.</p>)}</>;
 }

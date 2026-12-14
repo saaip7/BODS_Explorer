@@ -120,11 +120,17 @@ function StepRow({ step, parentKey, ancestors, tree }: {
 }) {
   const key = `${parentKey}/${step.id}`;
   const definitionId = ancestors.at(-1);
+  if (step.structure) {
+    const entry = { key, label: 'label' in step ? step.label : 'Branch', type: 'Control block', definitionId, itemId: step.id, canOpen: true };
+    return step.nested?.length ? <Branch entry={entry} tree={tree} icon={<GitBranch size={15} />}>
+      {step.nested.map(child => <StepRow key={child.id} step={child} parentKey={key} ancestors={ancestors} tree={tree} />)}
+    </Branch> : <Leaf entry={entry} tree={tree} />;
+  }
   switch (step.kind) {
     case 'try':
     case 'catch': {
       const label = step.kind === 'try' ? 'Try' : 'Catch';
-      const entry = { key, label, type: 'Branch', definitionId, itemId: step.id };
+      const entry = { key, label, type: 'Branch', definitionId, itemId: step.id, canOpen: false };
       const icon = <GitBranch size={15} />;
       if (!step.steps.length) return <Leaf entry={{ ...entry, detail: 'No steps in this branch.' }} tree={tree} icon={icon} />;
       return (
@@ -148,13 +154,13 @@ function StepRow({ step, parentKey, ancestors, tree }: {
         return <Leaf entry={{ key, label: target.label, type, definitionId, itemId: step.id, detail: notice }} tree={tree} notice={notice} />;
       }
       const notice = callStatusText[outcome.status];
-      return <Leaf entry={{ key, label: step.label, type, definitionId, itemId: step.id, detail: notice }} tree={tree} notice={notice} />;
+      return <Leaf entry={{ key, label: step.label, type, definitionId, itemId: step.id, detail: notice, canOpen: true }} tree={tree} notice={notice} />;
     }
     default: {
       const script = step.kind === 'script';
       const type = script ? 'Script' : 'Unsupported step';
       const detail = script ? 'Script content is withheld.' : 'This control step has no supported structure.';
-      return <Leaf entry={{ key, label: step.label, type, definitionId, itemId: step.id, detail }} tree={tree} />;
+      return <Leaf entry={{ key, label: step.label, type, definitionId, itemId: step.id, detail, canOpen: true }} tree={tree} />;
     }
   }
 }

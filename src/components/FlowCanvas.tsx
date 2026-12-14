@@ -6,6 +6,12 @@ import type { Connector, Diagram, Point } from '../layout.ts';
 import { ReferenceIndicator } from '../repository/presentation.tsx';
 
 type Viewport = Point & { zoom: number };
+export interface CanvasMemory {
+  signature?: string;
+  positions?: Map<string, Point>;
+  viewport?: Viewport;
+  manual?: boolean;
+}
 const initialViewport = { x: 0, y: 0, zoom: 1 };
 
 function pathBetween(from: Point, to: Point, vertical: boolean, shift: number, self: boolean) {
@@ -48,11 +54,12 @@ function iconFor(tone: string) {
   return tone === 'unknown' ? CircleHelp : Workflow;
 }
 
-export function FlowCanvas({ diagram, selectedId, select, open }: {
+export function FlowCanvas({ diagram, selectedId, select, open, memory }: {
   diagram: Diagram;
   selectedId?: string;
   select: (id: string) => void;
   open: (id: string) => void;
+  memory?: CanvasMemory;
 }) {
   const automatic = useMemo(() => layoutDiagram(diagram), [diagram]);
   const lanes = useMemo(() => edgeLanes(diagram.edges), [diagram.edges]);
@@ -65,6 +72,8 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
   const fitOnResize = useRef(true);
   const drag = useRef<{ pointer: number; start: Point; origin: Point; nodeId?: string; zoom: number } | null>(null);
   const marker = useId();
+  const signature = useMemo(() => JSON.stringify([diagram.nodes.map(n => n.id), diagram.edges.map(e => [e.source, e.target])]), [diagram]);
+  const lastFull = useRef(false);
 
   function fit(layout = positions) {
     const rect = surface.current?.getBoundingClientRect();
@@ -82,14 +91,25 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
   }
 
   useLayoutEffect(() => {
-    setPositions(automatic.positions);
-    fit(automatic.positions);
+    if (memory?.signature === signature && memory.positions && memory.viewport) {
+      setPositions(memory.positions);
+      setViewport(memory.viewport);
+      fitOnResize.current = !memory.manual;
+    } else {
+      fitOnResize.current = true;
+      setPositions(automatic.positions);
+      fit(automatic.positions);
+    }
     const element = surface.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => { if (fitOnResize.current) fit(automatic.positions); });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [automatic]);
+  }, [automatic, signature, memory]);
+
+  useEffect(() => {
+    if (memory) Object.assign(memory, { signature, positions, viewport, manual: !fitOnResize.current });
+  }, [memory, signature, positions, viewport]);
 
   useEffect(() => {
     const element = surface.current;
@@ -103,7 +123,9 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
     return () => element.removeEventListener('wheel', wheel);
   }, []);
 
-  useLayoutEffect(() => { fit(); }, [full]);
+  useLayoutEffect(() => {
+    if (lastFull.current !== full) { lastFull.current = full; fit(); }
+  }, [full]);
   useEffect(() => {
     if (!full) return;
     const key = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') leaveFullscreen(); };
@@ -196,9 +218,10 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
           {diagram.edges.map((edge) => {
             const from = positions.get(edge.source);
             const to = positions.get(edge.target);
-            return from && to && <path key={edge.id} className={edge.branch === 'Catch' ? 'edge-catch' : undefined}
-              data-edge={edge.id} data-source={edge.source} data-target={edge.target}
-              d={pathBetween(from, to, diagram.vertical, lanes.get(edge.id) ?? 0, edge.source === edge.target)} markerEnd={`url(#${marker})`} />;
+            return from && to && <path key={edge.id} className={edge.branch === 'Catch' ? 'edge-catch' : edge.branch === 'Member' ? 'edge-member' : undefined}
+              data-edge={edge.id} data-source={edge.source} data-target={edge.target} data-branch={edge.branch}
+              d={pathBetween(from, to, diagram.vertical, lanes.get(edge.id) ?? 0, edge.source === edge.target)}
+              markerEnd={edge.branch === 'Member' ? undefined : `url(#${marker})`} />;
           })}
         </svg>
         {diagram.nodes.map((item) => {
@@ -215,7 +238,7 @@ export function FlowCanvas({ diagram, selectedId, select, open }: {
       </div>
     </div>
     {(automatic.hasCycle || diagram.vertical) && <div className="canvas-note">
-      {automatic.hasCycle ? 'Cyclic references use a fallback layout.' : 'Connections show exported step order. Dashed lines mark Catch branches.'}
+      {automatic.hasCycle ? 'Cyclic references use a fallback layout.' : 'Solid arrows show exported step order. Orange marks Catch and dotted links show block membership.'}
     </div>}
   </section>;
 }

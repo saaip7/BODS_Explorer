@@ -1,8 +1,16 @@
-# BODS Explorer v0.2.2
+# BODS Explorer v0.2.3
 
 Open `dist/index.html` directly in Edge or Chrome and use **Open XML** to choose a local SAP Data Services export. For a synthetic walkthrough, open `tests/fixtures/viewer.xml`, then double-click **DF_ORDERS** and **QR_ORDERS**. Use the Object Explorer to open **DS_DEMO** under Datastores and inspect its two table schemas.
 
 The viewer includes Job and Workflow control flow, connected dataflow canvases, node and table details, and Query schema and mapping inspection. Object tabs and visual repositioning are scoped to the open file. The standalone viewer needs no server or installed runtime.
+
+## Inspect Scripts and transforms
+
+Click a working XML node to see its inspector, or double-click to open its detail tab. The standalone Script tab displays the complete decoded `ui_script_text` of the opened file, including SQL, comments, and string literals. Copy Script copies that source. Structured statements are available separately and supply the default view when the XML omits source text. If a function export declares parameters, variables, or an explicit return type in a supported form, its inspector displays those declarations. Dotted control-flow links show branch membership.
+
+The standalone viewer recognizes Merge, Pivot, Case Operation, Map Operation, Table Comparison, Key Generation, and Map CDC Operation when the export uses a named `DITransformCall`. Open a transform to see its declared ports and output schemas, resolved upstream schemas, and supported options and expressions. Merge can show matching input columns as derived metadata when it has no declared output columns.
+
+Try the sanitized `tests/fixtures/extended-viewer.xml` fixture. See the [XML coverage and limits](docs/BODS_XML_SPEC.md#12-v023-standalone-inspection).
 
 ## Open and develop against a reference repository
 
@@ -74,6 +82,6 @@ npm run test:browser
 
 ## Scope and input
 
-Use UTF-8 XML, with or without a BOM. The parser rejects DTD or entity declaration markers anywhere in the file, including comments and CDATA. References are resolved by their case and whitespace. The display policy protects connection configuration, script bodies, variable values, paths and recognized sensitive expressions.
+Use UTF-8 XML, with or without a BOM. The parser rejects DTD or entity declaration markers anywhere in the file, including comments and CDATA. References resolve by their case and whitespace. The display policy protects dedicated connection configuration, declared variable values, paths, and recognized sensitive expressions outside the full local script source view. Catalog snapshots and AI context packages exclude script source.
 
 Project membership, explicit JOIN and GROUP BY serialization, and unverified control constructs require further XML evidence. Multi-input FROM and supported WHERE predicates show the original references and expressions in XML Explorer. Use approved synthetic or sanitized inputs for development. Corporate deployment requires the managed-browser acceptance in [PRD.md](docs/PRD.md).

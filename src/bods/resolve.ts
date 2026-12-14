@@ -115,15 +115,25 @@ function ports(elements: readonly Element[], id: string, direction: string) {
   });
 }
 
-export function readFlow(element: Element, flowId: string, metadata: MetadataIndex, show: ShowExpression, report: Report) {
+export const transformNames = new Map([
+  ['Merge', 'Merge'], ['Pivot', 'Pivot'], ['Case_Operation', 'Case Operation'], ['Map_Operation', 'Map Operation'],
+  ['Table_Comparison', 'Table Comparison'], ['Key_Generation', 'Key Generation'], ['Map_CDC_Operation', 'Map CDC Operation'],
+]);
+
+export function namedTransform(element: Element) {
+  return tag(element) === 'DITransformCall' ? transformNames.get(element.getAttribute('name') ?? '') : undefined;
+}
+
+export function readFlow(element: Element, flowId: string, metadata: MetadataIndex, show: ShowExpression, report: Report, inspect = false) {
   const elements = children(element, 'DITransforms').flatMap((block) => Array.from(block.children));
   const outputs = new Map<string, { nodeId: string; port: Port }[]>();
   const edges: FlowEdge[] = [];
   const entries = elements.map((node, ordinal) => {
     const id = `${flowId}-node-${ordinal + 1}`;
     const kind = nodeKind(node);
-    const declared = kind === 'query' || kind === 'merge' ? children(node, 'DISchema')
-      : kind === 'source' || kind === 'fileSource' || kind === 'unknown' ? children(node, 'DIOutputView') : [];
+    const explicitOutputs = children(node, 'DIOutputView');
+    const declared = kind === 'query' || kind === 'merge' || (inspect && namedTransform(node) && !explicitOutputs.length) ? children(node, 'DISchema')
+      : kind === 'source' || kind === 'fileSource' || kind === 'unknown' ? explicitOutputs : [];
     const nodeOutputs = ports(declared, id, 'Output');
     for (const { name, port } of nodeOutputs) {
       if (!name) {
@@ -167,6 +177,7 @@ export function readFlow(element: Element, flowId: string, metadata: MetadataInd
       ?? (kind === 'unknown' ? undefined : uiName(node))
       ?? referenceInfo?.name
       ?? (nodeOutputs.length === 1 && kind !== 'unknown' ? displayName(nodeOutputs[0]!.name) : undefined)
+      ?? (inspect ? namedTransform(node) : undefined)
       ?? (kind === 'merge' ? 'Merge' : kind === 'unknown' ? xmlTag : `${nodeLabels[kind]} ${ordinal + 1}`);
     if (kind === 'unknown') report('NODE_UNSUPPORTED', `Node ${ordinal + 1} uses an unsupported transform.`, flowId, id);
     return { id, kind, label, tag: xmlTag, inputs, outputs: nodeOutputs.map(({ port }) => port),

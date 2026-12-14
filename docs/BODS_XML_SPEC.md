@@ -67,7 +67,7 @@ Observed nesting in secondary sample:
   <DIScript>
     <DIUIOptions>
       <DIAttribute name="ui_display_name" value="SR_DEMO"/>
-      <!-- script text is sensitive unless explicitly safe -->
+      <!-- script text omitted from this example -->
     </DIUIOptions>
   </DIScript>
   <DITryStep>
@@ -83,7 +83,7 @@ Observed nesting in secondary sample:
 </DISteps>
 ```
 
-Observed job variables: `DIVariables/DIElement` with name, paramType, datatype, optional size etc. Script display metadata: `DIUIOptions/DIAttribute[@name='ui_display_name']` and `ui_script_text` when included. Structured script steps can contain `DIAssignmentStep`, `DIExpression` and function-call steps. Do not execute or expose sensitive script text or variable values. Catch code and other attributes may be inspected only when safe.
+Observed job variables appear as `DIVariables/DIElement` with name, paramType, datatype and optional size. Script display metadata includes `DIUIOptions/DIAttribute[@name='ui_display_name']` and `ui_script_text` when present. The standalone working XML Script inspector displays the full decoded `ui_script_text` as inert text. Structured script steps can contain `DIAssignmentStep`, `DIExpression` and function-call steps. The structured view withholds protected expressions. The viewer protects declared variable values and does not execute scripts.
 
 Proposed resolver: index `(kind, name)` to a list of definitions; resolve a call only on unique exact match; retain call occurrence identity. Walk direct nested step containers; preserve sequencing in observed blocks and represent Try/Catch as separate paths. Show unknown steps without inventing control edges. Detect recursive calls on current expansion path. Project membership, explicit parallel/conditional/loop variants and their execution semantics need separate evidence. Never infer job run order from project membership or dataflow definition order.
 
@@ -366,7 +366,7 @@ For each of four characteristic branches, two further edges: transform query →
 | Test shape | Expected behavior |
 | --- | --- |
 | Primary structure, source after consumer | Correct 56 nodes/48 edges; no invented Project/Workflow |
-| Secondary structure, Job→Workflow→DF + Try/Catch | All 7 calls navigable, scripts visible only if safe; Catch separate |
+| Secondary structure, Job→Workflow→DF + Try/Catch | All 7 calls navigable, original script text visible when provided in the export, Catch separate |
 | Duplicate output name or missing input | No fabricated edge, contextual diagnostic |
 | Same table name in multiple schemas | Qualified metadata resolution |
 | Merge empty schema | Graph correct, schema unavailable/inferred label only |
@@ -381,3 +381,9 @@ For each of four characteristic branches, two further edges: transform query →
 ## 11. Unverified areas / evidence backlog
 
 Project membership format, additional transform types, ABAP flows, aliases and explicit joins, GROUP BY, parallel/conditional/loop control, original canvas coordinates, complete expression grammar and native validation remain open. Larger repository and datastore exports can be used for future compatibility tests only in approved environments. Do not expand MVP to support them all. Keep the viewer resilient to unsupported objects. When adding support, record tag/path, minimal sanitized fixture, expected results, parser/test update and whether native import was actually tested. Never invent proprietary syntax. This is a living technical reference; `PRD.md` remains the scope authority.
+## 12. v0.2.3 standalone inspection
+
+- Script display metadata is read from direct `DIUIOptions`, `DIOptions` or `DIAttributes` entries. `DIScript` supports direct assignment, expression and function-call steps with `DIExpression/@expr`, plus explicit function and variable reference elements. For functions, the viewer recognizes explicit `DIParameters/DIElement`, `DIVariables/DIElement`, and consistent textual `returnDatatype` or `returnType` declarations. The original-text view protects nonempty literals, comments, SQL, paths, and recognized sensitive content. Fallbacks describe supported XML statements and do not execute them. [SAP Integrator Guide, Script](https://help.sap.com/docs/SAP_DATA_SERVICES/ab33122a997f40d89e340549ff0bced8/574afaae6d6d1014b3fc9283b0e91070.html)
+- `DIParallelStep` and `DIIfStep` display explicit child step containers, including wrappers with their own `DISteps`. Conditions use supported direct expression declarations. Dotted links show containment or branch membership. The viewer does not infer concurrency schedules, branch joins, unsupported wrappers, or predicate outcomes.
+- Named `DITransformCall` tags display direct `DIInputView` references and declared `DISchema` or `DIOutputView` fields, with exact per-port upstream links. A small allowlist handles explicit typed settings, logical identifiers, and recorded expressions. Unrecognized settings remain unavailable. Merge's input comparison is labeled derived when the output is undeclared, and never feeds the mapping editor. Alternate native serialization variants and missing transform internals remain unverified.
+- The available primary compatibility XML contains the verified two-input Merge without output fields. The other new node paths are exercised by the sanitized fixture. LIST_DS.xml and staging_bener.xml were unavailable locally. The inspection projection is local to the HTML working view. The parser model used for verification, trusted import, AI context and editing retains its existing scope.

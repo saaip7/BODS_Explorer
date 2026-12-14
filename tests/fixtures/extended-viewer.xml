@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataIntegratorExport>
+  <DIJob name="JB_EXTENDED">
+    <DISteps>
+      <DIScript><DIOptions><DIAttribute name="ui_display_name" value="Setup"/><DIAttribute name="ui_script_text" value="$count = 1;&#10;  $next = $count + 1;"/></DIOptions></DIScript>
+      <DITryStep><DISteps><DIParallelStep><DISteps>
+        <DIScript><DIUIOptions><DIAttribute name="ui_display_name" value="Derived task"/></DIUIOptions>
+          <DIAssignmentStep variable="$count"><DIExpression expr="$seed + 1"><VARIABLE_REFERENCE name="$seed"/></DIExpression></DIAssignmentStep>
+          <DIFunctionCallStep typeId="23"><DIExpression expr="calculate($count)"><FUNCTION_CALL name="calculate"><VARIABLE_REFERENCE name="$count"/></FUNCTION_CALL></DIExpression></DIFunctionCallStep>
+        </DIScript>
+        <DIIfStep><DICondition><DIExpression expr="$count &gt; 0"/></DICondition>
+          <DIThen><DISteps><DICallStep calledObjectType="Dataflow" name="DF_EXTENDED"/></DISteps></DIThen>
+          <DIElse><DISteps><DIScript>
+            <DIUIOptions><DIAttribute name="ui_display_name" value="Else task"/><DIAttribute name="ui_script_text" value="$count = 3;&#xD;&#xA;  sql('DS_SYNTHETIC', 'UPDATE LAB.SCRIPT_REVIEW SET STATUS = \'DONE\'');&#xD;&#xA;&#xD;&#xA;  print('A&amp;B &lt;script&gt;globalThis.scriptSourceExecuted = true;&lt;/script&gt;');&#xD;&#xA;  raise_exception($count);"/></DIUIOptions>
+            <DIFunctionCallStep><DIExpression expr="calculate($count)"/></DIFunctionCallStep>
+          </DIScript></DISteps></DIElse>
+        </DIIfStep>
+      </DISteps></DIParallelStep></DISteps><DICatch><DISteps>
+        <DIScript><DIUIOptions><DIAttribute name="ui_display_name" value="Recovery task"/></DIUIOptions><DIExpression expr="$retry = 1;"/></DIScript>
+      </DISteps></DICatch></DITryStep>
+    </DISteps>
+  </DIJob>
+  <DIWorkflow name="WF_EXTENDED"><DISteps><DIScript><DIUIOptions><DIAttribute name="ui_display_name" value="Workflow script"/></DIUIOptions><DIExpression expr="$count = 1;"/></DIScript></DISteps></DIWorkflow>
+  <DIScriptFunction name="FN_EXTENDED" returnDatatype="INT">
+    <DIParameters><DIElement name="$arg" datatype="INT" paramType="in"/></DIParameters>
+    <DIVariables><DIElement name="$local" datatype="VARCHAR" size="30" value="WITHHELD_DEFAULT_MARKER"/></DIVariables>
+    <DIScript><DIUIOptions><DIAttribute name="ui_script_text" value="return $arg;"/></DIUIOptions></DIScript>
+  </DIScriptFunction>
+  <DIDataflow name="DF_EXTENDED">
+    <DITransforms>
+      <DITransformCall name="Merge" typeId="12"><DIInputView name="LEFT"/><DIInputView name="RIGHT"/><DISchema name="MERGED"/></DITransformCall>
+      <DIDatabaseTableSource tableName="LAB_LEFT" ownerName="LAB" datastoreName="DS_DEMO"><DIOutputView name="LEFT"><DIElement name="ID" datatype="INT"/></DIOutputView></DIDatabaseTableSource>
+      <DIDatabaseTableSource tableName="LAB_RIGHT" ownerName="LAB" datastoreName="DS_DEMO"><DIOutputView name="RIGHT"><DIElement name="ID" datatype="INT"/></DIOutputView></DIDatabaseTableSource>
+      <DITransformCall name="Pivot" typeId="1"><DIInputView name="MERGED"/><DISchema name="PIVOTED"><DIElement name="ID" datatype="INT"/></DISchema></DITransformCall>
+      <DITransformCall name="Case_Operation" typeId="2"><DIInputView name="PIVOTED"/><DICondition><DIExpression expr="PIVOTED.ID &gt; 0"/></DICondition><DIOutputView name="CASE_A"><DIElement name="ID" datatype="INT"/></DIOutputView><DIOutputView name="CASE_B"><DIElement name="NAME" datatype="VARCHAR" size="20"/></DIOutputView></DITransformCall>
+      <DITransformCall name="Map_Operation" typeId="3"><DIInputView name="CASE_B"/><DISchema name="MAPPED"><DIElement name="NAME" datatype="VARCHAR"/></DISchema></DITransformCall>
+      <DITransformCall name="Table_Comparison" typeId="4" datastoreName="DS_DEMO" ownerName="LAB" tableName="LAB_LEFT"><DIInputView name="MAPPED"/><DISchema name="COMPARED"><DIElement name="NAME" datatype="VARCHAR"/></DISchema></DITransformCall>
+      <DITransformCall name="Key_Generation" typeId="5"><DIInputView name="COMPARED"/><DIAttributes><DIAttribute name="start_value" value="1"/><DIAttribute name="password" value="WITHHELD_PASSWORD_MARKER"/></DIAttributes><DISchema name="KEYED"><DIElement name="KEY_ID" datatype="INT"/></DISchema></DITransformCall>
+      <DITransformCall name="Map_CDC_Operation" typeId="6"><DIInputView name="KEYED"/><DISchema name="CDC_OUT"><DIElement name="KEY_ID" datatype="INT"/></DISchema></DITransformCall>
+      <DIUnknownTransform typeId="7"><DIInputView name="CDC_OUT"/><DIOutputView name="UNKNOWN"/></DIUnknownTransform>
+    </DITransforms>
+  </DIDataflow>
+</DataIntegratorExport>

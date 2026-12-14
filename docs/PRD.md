@@ -207,7 +207,7 @@ Use the user's BODS Query Editor reference as the interaction model:
 - Database target: target reference, schema, input view, available table fields and safe loader settings such as append/replace-related flags if explicitly represented. No editing.
 - File target: logical file-format reference, available output schema, delimiter/header settings if included. Hide sensitive paths and environment-specific properties by default.
 - Merge: ordered input references, output schema and available properties; do not assume SQL UNION semantics.
-- Script / variables: safe read-only text and declared types. Treat scripts as text, never executable code; do not reveal credentials or unauthorized identifiers/values.
+- Script / variables: The standalone working XML Script inspector displays and copies the full decoded `ui_script_text` as read-only text. If the source is absent, show supported structured statements with sensitive details withheld. Show declared variable types with values protected. Exclude script source from catalog snapshots and AI context packages.
 - Unsupported node: generic icon, actual XML tag, available safe name, known input/output references, and a clear unsupported-details message.
 
 ## 7. Functional requirements and acceptance criteria
@@ -492,7 +492,7 @@ The v0.2.0 JSON foundation and v0.2.1 compiled build are supplied. User reports 
 | 0.2.0 | Portable catalog, approved import, browse/search, save/reopen | MC-01–16 regressions |
 | 0.2.1 | Active repository, reference checks, schema fallback, AI context, approved registration | Observed implementation; RR-01–20 regressions |
 | **0.2.2** | **Integrated workspace, hierarchy, actual object contents, metadata audit/repair, direct where-used** | Current; WS-01–18 in WORKSPACE_DESIGN_SPEC.md |
-| 0.2.3 | Further dependency analysis | Deferred |
+| 0.2.3 | Extended Object & Transform Viewer | Standalone read-only inspection. Further repository development is paused |
 | 0.3 | Advanced mapping editing | Deferred; native acceptance prerequisite |
 | 0.4 | Comparison, column lineage and impact analysis | Deferred |
 | 0.5+ | Visual builder and other integrations | Separate approval |

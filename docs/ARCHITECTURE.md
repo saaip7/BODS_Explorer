@@ -227,7 +227,7 @@ Suggested stable codes: `XML_PARSE_ERROR`, `XML_ROOT_UNSUPPORTED`, `XML_DECLARAT
 
 ## 10. Security model
 
-Treat XML and its text as untrusted. Render text with React escaping, never `dangerouslySetInnerHTML`; no eval, dynamic code execution, network access, opening referenced paths, remote fonts or external images. Use an allowlist for metadata presentation; exclude database configuration, credential payloads, endpoints, user IDs, file paths, loader pre/post SQL and sensitive literals. Do not offer a raw XML pane or unsafe copy action by default. If expression/script sensitivity cannot be determined, withhold the affected text and indicate why. Local offline does not equal corporate approval. Use approved sanitized fixtures only on personal devices; avoid actual exports in Git, prompts, builds or test logs. Do not implement bypasses for managed policies.
+Treat XML and its text as untrusted. Render text with React escaping. Forbid `dangerouslySetInnerHTML`, eval, dynamic code execution, network access, opening referenced paths, remote fonts and external images. Use an allowlist for metadata presentation that excludes database configuration, credential payloads, endpoints, user IDs, file paths, loader pre/post SQL and sensitive literals. The standalone working XML Script inspector is scoped to the decoded `ui_script_text` value from the selected file and supports copying that source. Keep protected derived statements and expressions subject to the display allowlist. Exclude script source from catalog and context data. Use approved sanitized fixtures on personal devices and keep actual exports out of Git, prompts, builds and test logs. Do not implement bypasses for managed policies.
 
 ## 11. Build and deployment
 

@@ -283,6 +283,55 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     button('ORDER BY');
     await waitFor(() => within('.expression') === 'ITEM.SHORT_NAME');
 
+    setInput('extended.xml', await fixture('extended-viewer.xml'));
+    await waitFor(() => within('main h2') === 'JB_EXTENDED');
+    canvasNode('Setup', 'click');
+    await waitFor(() => within('.inspector-panel .script-code').includes('$next'));
+    button('Zoom in');
+    await waitFor(() => within('.zoom-value') !== '');
+    const zoom = within('.zoom-value');
+    canvasNode('Setup');
+    await waitFor(() => within('main h2') === 'Setup');
+    const lines = [...document.querySelectorAll('main .script-line code')].map(line => line.textContent);
+    assert.deepEqual(lines, ['$count = 1;', '  $next = $count + 1;']);
+    button('Copy script', document.querySelector('main'));
+    await waitFor(() => within('main [role=status]').includes('Copied'));
+    button('Back to parent object');
+    await waitFor(() => within('main h2') === 'JB_EXTENDED' && within('.zoom-value') === zoom);
+    canvasNode('Derived task');
+    await waitFor(() => within('main').includes('Derived statements'));
+    button('Back to parent object');
+    await waitFor(() => within('main h2') === 'JB_EXTENDED');
+    canvasNode('Else task');
+    await waitFor(() => within('main').includes('Original script text'));
+    const scriptLines = [
+      '$count = 3;',
+      String.raw`  sql('DS_SYNTHETIC', 'UPDATE LAB.SCRIPT_REVIEW SET STATUS = \'DONE\'');`,
+      '',
+      "  print('A&B <script>globalThis.scriptSourceExecuted = true;</script>');",
+      '  raise_exception($count);',
+    ];
+    assert.deepEqual([...document.querySelectorAll('main .script-line code')].map(line => line.textContent), scriptLines);
+    assert.equal(document.querySelector('main details').open, false);
+    assert.equal(document.querySelector('main .script-code script'), null);
+    assert.equal(window.scriptSourceExecuted, undefined);
+    button('Copy script', document.querySelector('main'));
+    await waitFor(() => within('main [role=status]').includes('Copied'));
+    // The clipboard fallback uses a textarea, which normalizes line endings to LF.
+    assert.equal(copied, scriptLines.join('\n'));
+    button('Back to parent object');
+    await waitFor(() => within('main h2') === 'JB_EXTENDED');
+    canvasNode('DF_EXTENDED');
+    await waitFor(() => within('main h2') === 'DF_EXTENDED');
+    canvasNode('MERGED');
+    await waitFor(() => within('main').includes('Derived from matching input schemas'));
+    assert.match(within('main'), /LEFT.*RIGHT/);
+    button('Back to parent object');
+    await waitFor(() => within('main h2') === 'DF_EXTENDED');
+    canvasNode('DIUnknownTransform');
+    await waitFor(() => within('main').includes('Safe configuration'));
+    assert.doesNotMatch(document.body.textContent, /WITHHELD_(?:PAYLOAD|DEFAULT|PASSWORD)_MARKER/);
+
     const inertXml = Buffer.from(`
       <?xml-stylesheet type="text/xsl" href="https://example.invalid/WITHHELD"?>
       <DataIntegratorExport>

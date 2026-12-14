@@ -6,6 +6,7 @@ import type { ExplorerModel, Workspace } from './bods/types.ts';
 import { openMappingEditor } from './bods/editor.ts';
 import { MappingSession, ReviewChanges, useMappingSession } from './components/MappingEditor.tsx';
 import { Viewer } from './components/Viewer.tsx';
+import { inspectWorking } from './bods/inspection.ts';
 import { Catalog } from './catalog/Catalog.tsx';
 import type { Snapshot } from './catalog/types.ts';
 import { catalogView } from './catalog/browse.ts';
@@ -66,6 +67,7 @@ export function App() {
   const view = useMemo(() => repository && catalogView(repository), [repository]);
   const hierarchy = useMemo(() => view && buildHierarchy(view), [view]);
   const projects = useMemo(() => opened ? readWorkingProjects(opened.workspace) : [], [opened]);
+  const inspection = useMemo(() => opened ? inspectWorking(opened.workspace, session.preview) : undefined, [opened, session.preview]);
   const sequence = useRef(0);
   const working = session.validatedWorkspace ?? opened?.workspace;
   const pendingChanges = !session.validatedWorkspace ? session.changes : undefined;
@@ -195,7 +197,7 @@ export function App() {
         <div className="brand">
           <span className="brand-icon"><FileCode2 size={18} aria-hidden="true" /></span>
           <div className="brand-title"><h1>BODS Explorer</h1>
-            <div className="brand-meta"><span className="version">v0.2.2</span><span className="brand-credit">by ip</span></div>
+            <div className="brand-meta"><span className="version">v0.2.3</span><span className="brand-credit">by ip</span></div>
           </div>
         </div>
         <div className="toolbar">
@@ -238,7 +240,7 @@ export function App() {
       {contextNotice && <p className="catalog-banner" role="status">{contextNotice}</p>}
       {error && <div role="alert" className="load-error"><AlertTriangle size={17} aria-hidden="true" /><div>{error}{opened && <span> The previous file is still open.</span>}</div></div>}
       <ReferencePresentation.Provider value={{ result, focus, openRecord: showRecord }}>
-        <Viewer filename={opened?.filename ?? 'No working XML'} model={session.preview ?? opened?.workspace.model ?? emptyModel} panels={{
+        <Viewer filename={opened?.filename ?? 'No working XML'} model={inspection?.model ?? emptyModel} details={inspection?.details} panels={{
           workingOpen: !!opened, workingRevision: opened?.revision ?? 0, dirty: session.dirty, openFile: pickFile, projects,
           activateWorking: () => setActiveRef(undefined), activeReference: tab?.key,
           activateReference: setActiveRef, closeReference,
