@@ -25,6 +25,7 @@ const callStatusText = {
 
 interface TreeState {
   model: ExplorerModel;
+  inspectSteps?: boolean;
   selectedKey: string;
   onSelect: (entry: Selection) => void;
   onOpen: (entry: Selection) => void;
@@ -120,11 +121,19 @@ function StepRow({ step, parentKey, ancestors, tree }: {
 }) {
   const key = `${parentKey}/${step.id}`;
   const definitionId = ancestors.at(-1);
+  if (step.structure && 'label' in step) {
+    const entry = { key, label: step.label, type: 'Control block', definitionId, itemId: step.id, canOpen: true };
+    const icon = <GitBranch size={15} />;
+    if (!step.nested?.length) return <Leaf entry={entry} tree={tree} icon={icon} />;
+    return <Branch entry={entry} tree={tree} icon={icon}>
+      {step.nested.map(child => <StepRow key={child.id} step={child} parentKey={key} ancestors={ancestors} tree={tree} />)}
+    </Branch>;
+  }
   switch (step.kind) {
     case 'try':
     case 'catch': {
       const label = step.kind === 'try' ? 'Try' : 'Catch';
-      const entry = { key, label, type: 'Branch', definitionId, itemId: step.id };
+      const entry = { key, label, type: 'Branch', definitionId, itemId: step.id, canOpen: tree.inspectSteps };
       const icon = <GitBranch size={15} />;
       if (!step.steps.length) return <Leaf entry={{ ...entry, detail: 'No steps in this branch.' }} tree={tree} icon={icon} />;
       return (
@@ -153,8 +162,8 @@ function StepRow({ step, parentKey, ancestors, tree }: {
     default: {
       const script = step.kind === 'script';
       const type = script ? 'Script' : 'Unsupported step';
-      const detail = script ? 'Script content is withheld.' : 'This control step has no supported structure.';
-      return <Leaf entry={{ key, label: step.label, type, definitionId, itemId: step.id, detail }} tree={tree} />;
+      const detail = script ? tree.inspectSteps ? 'Read-only script inspector' : 'Script content is withheld.' : 'This control step has no supported structure.';
+      return <Leaf entry={{ key, label: step.label, type, definitionId, itemId: step.id, canOpen: tree.inspectSteps, detail }} tree={tree} />;
     }
   }
 }

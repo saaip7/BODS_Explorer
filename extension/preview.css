@@ -43,6 +43,14 @@ body { padding: 0; overflow: hidden; }
 .preview .file-link { max-width: 30%; }
 .preview .mapping-title { flex-wrap: wrap; }
 .preview .object-heading h2 { overflow-wrap: anywhere; }
+.preview .script-code { overflow: auto; max-height: 48vh; white-space: pre; overflow-wrap: normal; padding: 7px 0;
+  color: var(--ink); background: var(--chrome); font: 12px/1.6 var(--vscode-editor-font-family, monospace); border: 1px solid var(--line); border-radius: 4px; }
+.preview .script-line { display: block; }
+.preview .script-number { display: inline-block; width: 4ch; text-align: right; padding-right: 1ch; margin-right: 1ch;
+  user-select: none; color: var(--vscode-editorLineNumber-foreground, var(--muted)); border-right: 1px solid var(--line); }
+.preview .script-variable { color: var(--vscode-symbolIcon-variableForeground, var(--accent)); }
+.preview .script-token { color: var(--vscode-symbolIcon-functionForeground, var(--accent)); }
+.preview .canvas-edges > path.edge-member { stroke: var(--accent); stroke-dasharray: 2 5; }
 @media (max-width: 760px) {
   body { overflow: auto; }
   .preview .tree-scroll, .preview .inspector-scroll { max-height: 185px; }

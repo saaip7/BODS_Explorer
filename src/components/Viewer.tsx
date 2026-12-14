@@ -3,7 +3,9 @@ import { AlertTriangle, ArrowLeft, ChevronRight, FileCode2, PanelLeft, PanelRigh
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { definitionLabels, nodeLabels } from '../bods/types.ts';
 import type { Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
+import type { ObjectDetail } from '../bods/inspection.ts';
 import { makeDiagram } from '../layout.ts';
+import { ExtendedInspector } from './ExtendedInspector.tsx';
 import { FlowCanvas } from './FlowCanvas.tsx';
 import type { CanvasView } from './FlowCanvas.tsx';
 import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from './Inspectors.tsx';
@@ -30,6 +32,7 @@ function items(model: ExplorerModel) {
     for (const block of blocks) for (const step of block) {
       steps.set(step.id, { step, flow: definition });
       if (step.kind === 'try' || step.kind === 'catch') blocks.push(step.steps);
+      if (step.nested) blocks.push(step.nested);
     }
   }
   return { nodes, steps, hits };
@@ -75,7 +78,7 @@ function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field
   </div>;
 }
 
-export function Viewer({ filename, model }: { filename: string; model: ExplorerModel }) {
+export function Viewer({ filename, model, details }: { filename: string; model: ExplorerModel; details?: ReadonlyMap<string, ObjectDetail> }) {
   const session = useMappings();
   const source = useSource();
   const compact = source && window.innerWidth < 960;
@@ -97,8 +100,11 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
   const describe = (id: string) => {
     const definition = model.definitionsById.get(id);
     const found = index.nodes.get(id);
+    const step = index.steps.get(id)?.step;
+    const detail = details?.get(id);
     if (definition) return { label: definition.label, type: definitionLabels[definition.kind] };
-    if (found) return { label: found.node.label, type: nodeLabels[found.node.kind] };
+    if (found) return { label: found.node.label, type: detail?.transform ?? nodeLabels[found.node.kind] };
+    if (step && detail) return { label: detail.title, type: step.kind === 'script' ? 'Script' : 'Control step' };
     return { label: filename, type: 'XML export' };
   };
 
@@ -114,7 +120,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
       source.reveal(field === undefined ? { id } : { id, field, part });
     }
     if (id === 'file') { activate(id); return; }
-    const from = parent ?? index.nodes.get(id)?.flow.id ?? (active !== id && active !== 'file' ? active : undefined);
+    const from = parent ?? index.nodes.get(id)?.flow.id ?? index.steps.get(id)?.flow.id ?? (active !== id && active !== 'file' ? active : undefined);
     const revision = field === undefined ? undefined : ++openSequence.current;
     setTabs((current) => {
       const existing = current.find((tab) => tab.id === id);
@@ -130,6 +136,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
     if (!cursor) return;
     const { id, field, part } = cursor;
     const owner = source?.owner(id);
+    if (owner && !part && active === id) return;
     if (owner && !part) {
       open(owner, undefined, undefined, true);
       setFocused(id);
@@ -151,7 +158,9 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
     if (id) source?.reveal({ id });
     setTreeKey(entry.key);
     setFocused(source && entry.callId ? entry.callId : entry.itemId ?? entry.definitionId);
-    if (entry.definitionId && !compact) setRightOpen(true);
+    if (entry.definitionId && (!compact || (id && details?.has(id)))) {
+      setRightOpen(true);
+    }
   }
 
   function openTree(entry: Selection) {
@@ -162,13 +171,17 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
   const descriptor = describe(active);
   const definition = model.definitionsById.get(active);
   const nodeView = index.nodes.get(active);
+  const stepView = index.steps.get(active);
+  const activeDetail = details?.get(active);
   const currentTab = tabs.find((tab) => tab.id === active);
   const parent = currentTab?.from;
   const definitionGraph = definition?.kind === 'job' || definition?.kind === 'workflow' || definition?.kind === 'dataflow' ? definition : undefined;
-  const diagram = useMemo(() => definitionGraph && makeDiagram(definitionGraph, model.definitionsById), [definitionGraph, model.definitionsById]);
+  const diagram = useMemo(() => definitionGraph && makeDiagram(definitionGraph, model.definitionsById, details), [definitionGraph, model.definitionsById, details]);
   const selectedNode = focused ? index.nodes.get(focused)?.node : nodeView?.node;
   const selectedStep = focused ? index.steps.get(focused)?.step : undefined;
   const selectedDefinition = focused ? model.definitionsById.get(focused) : definition;
+  const focusedDetail = focused ? details?.get(focused) : undefined;
+  const focusedFlow = focused ? index.nodes.get(focused)?.flow : undefined;
   const diagnosticOwner = focused
     ? index.nodes.get(focused)?.flow.id ?? index.steps.get(focused)?.flow.id ?? selectedDefinition?.id
     : nodeView?.flow.id ?? definition?.id;
@@ -187,7 +200,7 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
       {leftOpen && <>
         <aside className="explorer-panel" aria-labelledby="explorer-title">
           <h2 id="explorer-title" className="pane-heading">Object Explorer</h2>
-          <div className="tree-scroll"><ObjectExplorer filename={filename} model={model} selectedKey={treeKey} onSelect={selectTree} onOpen={openTree} /></div>
+          <div className="tree-scroll"><ObjectExplorer filename={filename} model={model} selectedKey={treeKey} onSelect={selectTree} onOpen={openTree} inspectSteps={!!details} /></div>
         </aside>
         <ResizeHandle side="left" width={leftWidth} resize={(width) => setLeftWidth(clamp(width))} />
       </>}
@@ -214,14 +227,26 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         {diagram && <FlowCanvas key={active} diagram={diagram} views={views} flowId={active} selectedId={focused} select={(id) => {
           source?.reveal({ id });
           setFocused(id);
-          if (!compact) setRightOpen(true);
+          if (!compact || details?.has(id)) {
+            setRightOpen(true);
+            if (compact) setLeftOpen(false);
+          }
         }}
-          open={(id) => open(id, undefined, active, !!source && definitionGraph?.kind !== 'dataflow')} />}
+          open={(id) => open(id, undefined, active, !!source && definitionGraph?.kind !== 'dataflow' && !index.steps.has(id))} />}
         {nodeView?.node.query && <QueryInspector key={`${active}/${currentTab?.revision ?? 0}`} node={nodeView.node}
           flow={nodeView.flow} definitions={model.definitionsById} initialField={currentTab?.field} open={(id) => open(id)} />}
-        {nodeView && !nodeView.node.query && <div className="detail-content detail-scroll"><NodeInspector node={nodeView.node} definitions={model.definitionsById} open={(id) => open(id)} /></div>}
-        {definition && !definitionGraph && <div className="detail-scroll"><DefinitionInspector definition={definition}
-          definitions={model.definitionsById} open={(id) => open(id)} /></div>}
+        {nodeView && !nodeView.node.query && <div className="detail-content detail-scroll">
+          <NodeInspector node={nodeView.node} definitions={model.definitionsById} open={open} transform={activeDetail?.transform} />
+          {activeDetail && <ExtendedInspector data={activeDetail} allDetails={details} node={nodeView.node} flow={nodeView.flow} definitions={model.definitionsById} open={open} />}
+        </div>}
+        {stepView && activeDetail && <div className="detail-content detail-scroll">
+          {!activeDetail.script && <StepInspector step={stepView.step} open={open} extended />}
+          <ExtendedInspector data={activeDetail} definitions={model.definitionsById} open={open} />
+        </div>}
+        {definition && !definitionGraph && <div className="detail-scroll">
+          {!activeDetail?.script && <DefinitionInspector definition={definition} definitions={model.definitionsById} open={open} />}
+          {activeDetail && <div className="detail-content"><ExtendedInspector data={activeDetail} definitions={model.definitionsById} open={open} /></div>}
+        </div>}
         {active === 'file' && <div className="detail-content detail-scroll">
           <p className="muted">Repository {model.repositoryVersion ?? 'unknown'} · Product {model.productVersion ?? 'unknown'}</p>
           <h3>Export contents</h3>
@@ -235,8 +260,9 @@ export function Viewer({ filename, model }: { filename: string; model: ExplorerM
         <aside className="inspector-panel" aria-label="Object Inspector">
           <h2 className="pane-heading">Inspector</h2>
           <div className="inspector-scroll">
-            {selectedNode && <NodeInspector node={selectedNode} definitions={model.definitionsById} open={(id) => open(id)} />}
-            {selectedStep && <StepInspector step={selectedStep} open={(id) => open(id)} />}
+            {selectedNode && <NodeInspector node={selectedNode} definitions={model.definitionsById} open={open} transform={(focusedDetail ?? activeDetail)?.transform} />}
+            {selectedStep && <StepInspector step={selectedStep} open={open} extended={!!focusedDetail} />}
+            {focusedDetail && <ExtendedInspector data={focusedDetail} allDetails={details} node={selectedNode} flow={focusedFlow} definitions={model.definitionsById} open={open} />}
             {selectedDefinition && <><p className="object-type">{definitionLabels[selectedDefinition.kind]}</p><h3 className="inspector-title">{selectedDefinition.label}</h3>
               {selectedDefinition.id !== active && <button className="inline-link" onClick={() => open(selectedDefinition.id)}>Open object</button>}
               {(selectedDefinition.kind === 'job' || selectedDefinition.kind === 'workflow') && <>

@@ -4,6 +4,7 @@
   "version": "0.1.4",
   "publisher": "bods-tools",
   "description": "Inspect local SAP Data Services XML beside the native editor.",
+  "icon": "images/icon.png",
   "private": true,
   "engines": {
     "vscode": "^1.150.0"

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { indexDocument } from '../src/source/index.ts';
+import { makeDiagram } from '../src/layout.ts';
 import { scanSource } from '../src/source/positions.ts';
 import { fromHost, fromPreview } from '../src/source/messages.ts';
 
@@ -76,6 +77,35 @@ test('steps, nested catches, workflow calls, node instances, table columns and c
     assert.equal(flow.range(flow.destination(start)).start, start);
   }
   assert.equal(flow.model.definitions[0].steps[0].steps[0].outcome.status, 'missing');
+});
+
+test('extended control steps and Merge retain scoped source ranges and exact graph relationships', () => {
+  const xml = readFileSync(new URL('fixtures/extended-viewer.xml', import.meta.url), 'utf8');
+  const index = indexDocument(xml, 'extended', 4);
+  const job = index.model.definitions.find(def => def.kind === 'job');
+  const graph = makeDiagram(job, index.model.definitionsById, index.details);
+  const id = label => graph.nodes.find(node => node.label === label).id;
+  for (const [tag, label] of [['DIParallelStep', 'Parallel'], ['DIIfStep', 'If'], ['DIElse', 'DIElse'], ['DICatch', 'Catch']]) {
+    const start = xml.indexOf('<' + tag + '>');
+    const destination = index.destination(start);
+    assert.equal(destination.id, id(label));
+    assert.equal(index.range(destination).start, start);
+  }
+  const script = index.destination(xml.indexOf('UPDATE LAB.SCRIPT_REVIEW'));
+  assert.equal(script.id, id('Else task'));
+  assert.equal(index.owners.get(script.id), job.id);
+  assert.equal(index.range(script).tag, 'DIScript');
+  assert.match(index.details.get(script.id).script.source, /STATUS = \\'DONE\\'/);
+  assert.ok(graph.edges.some(edge => edge.source === id('Parallel') && edge.target === id('If') && edge.branch === 'Member'));
+  assert.ok(!graph.edges.some(edge => edge.source === id('Derived task') && edge.target === id('If')));
+  const flow = index.model.definitions.find(def => def.kind === 'dataflow');
+  const merge = flow.nodes.find(node => node.kind === 'merge');
+  assert.equal(index.range({ id: merge.id }).start, xml.indexOf('<DITransformCall name="Merge"'));
+  assert.deepEqual(merge.inputs.map(port => [port.label, port.status]), [['LEFT', 'resolved'], ['RIGHT', 'resolved']]);
+  assert.deepEqual(index.details.get(merge.id).schemas, [{ label: 'MERGED', fields: [] }]);
+  const pivot = index.destination(xml.indexOf('<DITransformCall name="Pivot"'));
+  assert.equal(index.details.get(pivot.id).transform, 'Pivot');
+  assert.ok(flow.edges.some(edge => edge.source === merge.id && edge.target === pivot.id));
 });
 
 test('bridge rejects malformed, foreign, out-of-bounds and stale messages', () => {

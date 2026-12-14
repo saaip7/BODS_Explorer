@@ -115,10 +115,11 @@ export interface CallStep {
     | { status: 'unsupported' };
 }
 
-export type Step =
+export type Step = (
   | CallStep
   | { id: string; kind: 'try' | 'catch'; steps: readonly Step[]; block?: string; tryId?: string }
-  | { id: string; kind: 'script' | 'unknown'; label: string; block?: string; actions?: readonly string[] };
+  | { id: string; kind: 'script' | 'unknown'; label: string; block?: string; actions?: readonly string[] }
+) & { structure?: 'parallel' | 'conditional' | 'branch'; nested?: readonly Step[] };
 
 export interface Definition {
   id: string;

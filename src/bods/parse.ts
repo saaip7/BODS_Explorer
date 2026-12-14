@@ -48,22 +48,23 @@ function version(value: string | null): string | null {
   return value && /^\d{1,4}(?:\.\d{1,4}){2,3}$/.test(value) ? value : null;
 }
 
-type CallIndex = Map<CallableKind, Map<string, string[]>>;
+export type CallIndex = Map<CallableKind, Map<string, string[]>>;
 type RecordStep = (element: Element, id: string) => void;
+export type ObserveStep = (step: Step, element: Element) => void;
 
-function readSteps(
-  element: Element, definitionId: string, callIndex: CallIndex, calls: CallStep[], report: Report, record?: RecordStep,
+export function readSteps(
+  element: Element, definitionId: string, callIndex: CallIndex, calls: CallStep[], report: Report, observe?: ObserveStep,
 ): readonly Step[] {
   const steps: Step[] = [];
   const blocks = [{ owner: element, steps }];
   let ordinal = 0;
   let blockOrdinal = 0;
   for (const block of blocks) {
-    for (const container of children(block.owner, 'DISteps')) {
+    for (const container of tag(block.owner) === 'DISteps' ? [block.owner] : children(block.owner, 'DISteps')) {
       const blockId = `${definitionId}-block-${++blockOrdinal}`;
       for (const step of container.children) {
         const id = `${definitionId}-step-${++ordinal}`;
-        record?.(step, id);
+        const before = block.steps.length;
         switch (tag(step)) {
           case 'DICallStep': {
             const call = { ...readCall(step, id, definitionId, callIndex, report), block: blockId };
@@ -84,8 +85,9 @@ function readSteps(
             blocks.push({ owner: step, steps: trySteps });
             for (const [index, handler] of children(step, 'DICatch').entries()) {
               const catchSteps: Step[] = [];
-              record?.(handler, `${id}-catch-${index + 1}`);
-              block.steps.push({ id: `${id}-catch-${index + 1}`, kind: 'catch', steps: catchSteps, tryId: id });
+              const caught: Step = { id: `${id}-catch-${index + 1}`, kind: 'catch', steps: catchSteps, tryId: id };
+              block.steps.push(caught);
+              observe?.(caught, handler);
               blocks.push({ owner: handler, steps: catchSteps });
             }
             break;
@@ -94,6 +96,7 @@ function readSteps(
             block.steps.push({ id, kind: 'unknown', label: displayTag(step, 'Unsupported step'), block: blockId });
             report('STEP_UNSUPPORTED', `Step ${ordinal} uses an unsupported control block or action.`, definitionId);
         }
+        observe?.(block.steps[before]!, step);
       }
     }
   }
@@ -206,7 +209,8 @@ export function parseWorkspace(originalBytes: Uint8Array, recordStep?: RecordSte
   const definitions: Definition[] = rootEntries.map((entry) => {
     const { id, kind, label, element } = entry;
     const calls: CallStep[] = [];
-    const steps = kind === 'job' || kind === 'workflow' ? readSteps(element, id, callIndex, calls, report, recordStep) : [];
+    const steps = kind === 'job' || kind === 'workflow' ? readSteps(element, id, callIndex, calls, report,
+      recordStep && ((step, xml) => recordStep(xml, step.id))) : [];
     if (calls.length) callsByOwner.set(id, calls);
     for (const { outcome } of calls) {
       if (outcome.status === 'resolved') referencedIds.add(outcome.targetId);

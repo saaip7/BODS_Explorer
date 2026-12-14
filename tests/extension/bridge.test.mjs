@@ -195,6 +195,45 @@ test('compiled host with simulated VS Code editors and real bundled preview', as
     cursor(a, '<DIDatabaseTableTarget');
     cursor(a, '<DIExpression');
     await until(() => doc.querySelector('.expression')?.textContent === 'ITEM.FULL_NAME');
+
+    const extended = readFileSync(new URL('../fixtures/extended-viewer.xml', import.meta.url), 'utf8');
+    edit(a, extended);
+    await until(() => heading() === 'JB_EXTENDED');
+    cursor(a, 'UPDATE LAB.SCRIPT_REVIEW');
+    await until(() => doc.querySelector('.canvas-node[aria-pressed=true] strong')?.textContent === 'Else task');
+    const canvas = name => [...doc.querySelectorAll('.canvas-node')].find(node => node.querySelector('strong')?.textContent === name);
+    const doubleClick = node => node.dispatchEvent(new doc.defaultView.MouseEvent('dblclick', { bubbles: true }));
+    const scriptStart = extended.lastIndexOf('<DIScript>', extended.indexOf('UPDATE LAB.SCRIPT_REVIEW'));
+    canvas('Else task').click();
+    await until(() => a.ranges[0]?.start === scriptStart && doc.querySelector('.inspector-panel .script-code'));
+    doubleClick(canvas('Else task'));
+    await until(() => heading() === 'Else task' && doc.querySelector('main .script-code'));
+    const scriptLines = [
+      '$count = 3;',
+      String.raw`  sql('DS_SYNTHETIC', 'UPDATE LAB.SCRIPT_REVIEW SET STATUS = \'DONE\'');`,
+      '',
+      "  print('A&B <script>globalThis.scriptSourceExecuted = true;</script>');",
+      '  raise_exception($count);',
+    ];
+    assert.deepEqual([...doc.querySelectorAll('main .script-line code')].map(line => line.textContent), scriptLines);
+    assert.equal(doc.querySelector('main .script-code script'), null);
+    assert.equal(doc.defaultView.scriptSourceExecuted, undefined);
+    let copied;
+    Object.defineProperty(doc.defaultView.navigator, 'clipboard', { value: { async writeText(text) { copied = text; } } });
+    doc.querySelector('main .script-code').closest('.extended-inspector').querySelector('button').click();
+    await until(() => copied === scriptLines.join('\r\n'));
+    cursor(a, '<DIScriptFunction');
+    await until(() => heading() === 'FN_EXTENDED' && doc.querySelector('main .script-line code')?.textContent === 'return $arg;');
+    cursor(a, '<DITransformCall name="Merge"');
+    await until(() => heading() === 'DF_EXTENDED' && canvas('MERGED')?.getAttribute('aria-pressed') === 'true');
+    doubleClick(canvas('MERGED'));
+    await until(() => heading() === 'MERGED' && doc.querySelector('main').textContent.includes('Derived from matching input schemas'));
+    assert.equal(a.ranges[0]?.start, extended.indexOf('<DITransformCall name="Merge"'));
+    assert.match(doc.querySelector('main').textContent, /LEFT · resolved.*RIGHT · resolved/);
+    cursor(a, '<DITransformCall name="Pivot"');
+    await until(() => heading() === 'DF_EXTENDED' && canvas('Pivot')?.getAttribute('aria-pressed') === 'true');
+    doubleClick(canvas('Pivot'));
+    await until(() => heading() === 'Pivot' && doc.querySelector('main').textContent.includes('Pivot configuration'));
     close.emit(a.document);
     assert.equal(selection.listeners.size, 1);
     close.emit(b.document);

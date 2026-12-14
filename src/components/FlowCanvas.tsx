@@ -224,7 +224,7 @@ export function FlowCanvas({ diagram, selectedId, select, open, views, flowId }:
           {diagram.edges.map((edge) => {
             const from = positions.get(edge.source);
             const to = positions.get(edge.target);
-            return from && to && <path key={edge.id} className={edge.branch === 'Catch' ? 'edge-catch' : undefined}
+            return from && to && <path key={edge.id} className={edge.branch === 'Catch' ? 'edge-catch' : edge.branch === 'Member' ? 'edge-member' : undefined}
               data-edge={edge.id} data-source={edge.source} data-target={edge.target}
               d={pathBetween(from, to, diagram.vertical, lanes.get(edge.id) ?? 0, edge.source === edge.target)} markerEnd={`url(#${marker})`} />;
           })}
@@ -242,7 +242,8 @@ export function FlowCanvas({ diagram, selectedId, select, open, views, flowId }:
       </div>
     </div>
     {(automatic.hasCycle || diagram.vertical) && <div className="canvas-note">
-      {automatic.hasCycle ? 'Cyclic references use a fallback layout.' : 'Connections show exported step order. Dashed lines mark Catch branches.'}
+      {automatic.hasCycle ? 'Cyclic references use a fallback layout.' : 'Solid lines show exported step order. Dashed lines mark Catch branches.'}
+      {diagram.edges.some(edge => edge.branch === 'Member') && ' Dotted lines show branch membership.'}
     </div>}
   </section>;
 }

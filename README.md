@@ -21,7 +21,7 @@ npm run test:extension
 npm test
 ```
 
-The build uses TypeScript declarations from a local VS Code installation on PATH. Set `VSCODE_DTS` to a local vscode.d.ts if needed. The packaging script uses a locally installed `@vscode/vsce` when available and has a Python standard-library ZIP fallback for offline development. The VSIX contains the manifest, README, host bundle, preview script, styles and package metadata.
+The build uses TypeScript declarations from a local VS Code installation on PATH. Set `VSCODE_DTS` to a local vscode.d.ts if needed. The packaging script uses a locally installed `@vscode/vsce` when available and has a Python standard-library ZIP fallback for offline development. The VSIX contains the manifest, README, host bundle, preview script, styles, package metadata, and 256 × 256 extension icon.
 
 Press F5 using **BODS Explorer Development Host** to launch the development copy. The automated host smoke test can also run from PowerShell with the following command.
 

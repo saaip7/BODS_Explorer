@@ -13,7 +13,7 @@ export interface Connector {
   id: string;
   source: string;
   target: string;
-  branch?: 'Try' | 'Catch';
+  branch?: 'Try' | 'Catch' | 'Member';
 }
 export interface Diagram {
   nodes: GraphItem[];
@@ -23,10 +23,11 @@ export interface Diagram {
 
 export const nodeSize = { width: 208, height: 64 };
 
-export function makeDiagram(definition: Definition, definitions: ReadonlyMap<string, Definition>): Diagram {
+export function makeDiagram(definition: Definition, definitions: ReadonlyMap<string, Definition>,
+  inspection?: ReadonlyMap<string, { transform?: string }>): Diagram {
   if (definition.kind === 'dataflow') return {
     nodes: definition.nodes.map((node) => ({
-      id: node.id, label: node.label, type: nodeLabels[node.kind], tone: node.kind, openId: node.id,
+      id: node.id, label: node.label, type: inspection?.get(node.id)?.transform ?? nodeLabels[node.kind], tone: node.kind, openId: node.id,
     })),
     edges: [...definition.edges],
     vertical: false,
@@ -34,35 +35,44 @@ export function makeDiagram(definition: Definition, definitions: ReadonlyMap<str
 
   const nodes: GraphItem[] = [];
   const edges: Connector[] = [];
-  const blocks: { steps: readonly Step[]; from?: string; kind?: 'Try' | 'Catch' }[] = [{ steps: definition.steps }];
+  const blocks: { steps: readonly Step[]; from?: string; kind?: Connector['branch']; separate?: boolean }[] = [{ steps: definition.steps }];
   const link = (source: string, target: string, branch?: Connector['branch']) =>
     edges.push({ id: `${source}:${target}`, source, target, branch });
   for (const block of blocks) {
     const first = block.steps[0];
-    if (block.from && first && first.kind !== 'unknown') link(block.from, first.id, block.kind);
+    if (block.from && block.separate) for (const step of block.steps) {
+      if (step.kind !== 'catch') link(block.from, step.id, 'Member');
+    }
+    else if (block.from && first && (first.kind !== 'unknown' || first.structure)) link(block.from, first.id, block.kind);
     let previous: Step | undefined;
     for (const step of block.steps) {
       if (step.kind === 'catch') {
-        nodes.push({ id: step.id, label: 'Catch', type: 'Error branch', tone: 'catch' });
+        nodes.push({ id: step.id, label: 'Catch', type: 'Error branch', tone: 'catch', openId: inspection?.has(step.id) ? step.id : undefined });
         if (step.tryId) link(step.tryId, step.id, 'Catch');
         blocks.push({ steps: step.steps, from: step.id });
         continue;
       }
-      if (previous?.block && previous.block === step.block && previous.kind !== 'unknown' && step.kind !== 'unknown') {
+      if (!block.separate && previous?.block && previous.block === step.block && previous.kind !== 'unknown' && step.kind !== 'unknown') {
         link(previous.id, step.id);
       }
       previous = step;
-      if (step.kind === 'try') {
-        nodes.push({ id: step.id, label: 'Try', type: 'Protected block', tone: 'try' });
+      if (step.structure && 'label' in step) {
+        nodes.push({ id: step.id, label: step.label, tone: 'try', openId: step.id,
+          type: step.structure === 'parallel' ? 'Parallel block' : step.structure === 'conditional' ? 'Conditional block' : 'Branch' });
+        blocks.push({ steps: step.nested ?? [], from: step.id, kind: 'Member', separate: step.structure !== 'branch' });
+      } else if (step.kind === 'try') {
+        nodes.push({ id: step.id, label: 'Try', type: 'Protected block', tone: 'try', openId: inspection?.has(step.id) ? step.id : undefined });
         blocks.push({ steps: step.steps, from: step.id, kind: 'Try' });
       } else if (step.kind === 'call') {
         const outcome = step.outcome;
         const target = outcome.status === 'resolved' ? definitions.get(outcome.targetId) : undefined;
         const kind = outcome.status === 'unsupported' ? 'Call' : definitionLabels[outcome.targetKind];
         nodes.push({ id: step.id, label: target?.label ?? step.label,
-          type: target ? `${kind} call` : `${kind} · ${outcome.status}`, tone: target?.kind ?? 'unknown', openId: target?.id });
+          type: target ? `${kind} call` : `${kind} · ${outcome.status}`, tone: target?.kind ?? 'unknown',
+          openId: target?.id ?? (inspection?.has(step.id) ? step.id : undefined) });
       } else if ('label' in step) {
-        nodes.push({ id: step.id, label: step.label, type: step.kind === 'script' ? 'Script' : 'Unsupported step', tone: step.kind });
+        nodes.push({ id: step.id, label: step.label, type: step.kind === 'script' ? 'Script' : 'Unsupported step', tone: step.kind,
+          openId: inspection?.has(step.id) ? step.id : undefined });
       }
     }
   }

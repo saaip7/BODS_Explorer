@@ -53,7 +53,7 @@ function Output({ value }: { value: SafeText }) {
   }
 }
 
-async function copy(text: string) {
+export async function copy(text: string) {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
@@ -228,17 +228,18 @@ export function DefinitionInspector({ definition, definitions, open }: {
   </div>;
 }
 
-export function NodeInspector({ node, definitions, open }: {
+export function NodeInspector({ node, definitions, open, transform }: {
   node: FlowNode;
   definitions: ReadonlyMap<string, Definition>;
   open: (id: string) => void;
+  transform?: string;
 }) {
   const fields = exposedFields(node, definitions);
   const ref = node.metadata;
   const format = ref?.targetId && (node.kind === 'fileSource' || node.kind === 'fileTarget') ? definitions.get(ref.targetId) : undefined;
   return <>
-    <p className="object-type">{nodeLabels[node.kind]}</p><h3 className="inspector-title">{node.label}</h3>
-    {node.kind === 'unknown' && <p className="callout">Unsupported transform <code>{node.tag}</code>.</p>}
+    <p className="object-type">{transform ?? nodeLabels[node.kind]}</p><h3 className="inspector-title">{node.label}</h3>
+    {node.kind === 'unknown' && !transform && <p className="callout">Unsupported transform <code>{node.tag}</code>.</p>}
     {ref && <>
       <Properties properties={[
         { name: node.kind === 'fileSource' || node.kind === 'fileTarget' ? 'File format' : 'Table', value: ref.name ?? 'Unavailable' },
@@ -259,21 +260,28 @@ export function NodeInspector({ node, definitions, open }: {
   </>;
 }
 
-export function StepInspector({ step, open }: { step: Step; open: (id: string) => void }) {
+export function StepInspector({ step, open, extended }: { step: Step; open: (id: string) => void; extended?: boolean }) {
   const source = useSource();
   if (step.kind === 'call') {
     const outcome = step.outcome;
     return <><h3 className="inspector-title">{step.label}</h3><p className="muted">Call · {outcome.status}</p>
       {outcome.status === 'resolved' && <button className="inline-link" onClick={() => open(outcome.targetId)}>{source ? 'Go to Definition' : 'Open definition'} <ExternalLink size={13} /></button>}</>;
   }
+  if (step.structure && 'label' in step) return <>
+    <h3 className="inspector-title">{step.label}</h3>
+    <ul className="ports">{step.nested?.map(child => <li key={child.id}><button className="inline-link" onClick={() => open(child.id)}>
+      {'label' in child ? child.label : child.kind}</button></li>)}</ul>
+  </>;
   if (step.kind === 'try' || step.kind === 'catch') return <>
     <h3 className="inspector-title">{step.kind === 'try' ? 'Try branch' : 'Catch branch'}</h3>
-    <ul className="ports">{step.steps.map((child) => <li key={child.id}>{'label' in child ? child.label : child.kind}</li>)}</ul>
+    <ul className="ports">{step.steps.map((child) => <li key={child.id}>{extended
+      ? <button className="inline-link" onClick={() => open(child.id)}>{'label' in child ? child.label : child.kind}</button>
+      : 'label' in child ? child.label : child.kind}</li>)}</ul>
     {!step.steps.length && <p className="muted">No steps in this branch.</p>}
   </>;
   return <><h3 className="inspector-title">{'label' in step ? step.label : 'Step'}</h3>
-    {step.kind === 'script' ? <>
+    {!extended && (step.kind === 'script' ? <>
       <p className="muted">Script body and values are protected.</p>
       {step.actions?.length ? <ol>{step.actions.map((action, index) => <li key={index}>{action}</li>)}</ol> : null}
-    </> : <p className="muted">Unsupported control step.</p>}</>;
+    </> : <p className="muted">Unsupported control step.</p>)}</>;
 }

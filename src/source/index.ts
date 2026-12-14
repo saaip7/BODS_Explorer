@@ -1,3 +1,4 @@
+import { inspectWorking } from '../bods/inspection.ts';
 import { parseWorkspace } from '../bods/parse.ts';
 import type { ClauseName, Field } from '../bods/types.ts';
 import { attributes, children, schemaColumns } from '../bods/xml.ts';
@@ -14,7 +15,8 @@ export const keyOf = (dest: Destination) => JSON.stringify([dest.id, dest.field,
 
 export function indexDocument(text: string, document: string, version: number) {
   const steps = new Map<Element, string>();
-  const { model, document: dom } = parseWorkspace(new TextEncoder().encode(text), (element, id) => steps.set(element, id));
+  const workspace = parseWorkspace(new TextEncoder().encode(text));
+  const { document: dom } = workspace;
   const { refs, at } = scanSource(text, document, version);
   const elements = Array.from(dom.querySelectorAll('*'));
   const source = new Map<Element, SourceRef>();
@@ -25,6 +27,7 @@ export function indexDocument(text: string, document: string, version: number) {
     if (el.tagName !== ref.tag || el !== parent.children[ref.ordinal]) throw new Error('XML index path mismatch.');
     source.set(el, ref);
   }
+  const { model, details } = inspectWorking(workspace, (step, element) => steps.set(element, step.id));
   const visual = new Map<number, Destination>();
   const ranges = new Map<string, SourceRef>();
   const identities = new Map<string, string>();
@@ -64,7 +67,7 @@ export function indexDocument(text: string, document: string, version: number) {
       const el = transforms[position]!;
       const { id, query } = node;
       owners.set(id, def.id);
-      const nodeScope = scope && node.kind !== 'unknown' &&
+      const nodeScope = scope && (node.kind !== 'unknown' || details.get(id)?.transform) &&
         def.nodes.filter(other => other.kind === node.kind && other.label === node.label).length === 1
         ? JSON.stringify([scope, node.kind, node.label, node.metadata?.datastore, node.metadata?.owner]) : undefined;
       link(el, { id }, nodeScope);
@@ -134,5 +137,5 @@ export function indexDocument(text: string, document: string, version: number) {
   function restore(token?: string) {
     return token ? unique.get(token) ?? undefined : undefined;
   }
-  return { model, owners, destination, identity, restore, range: (dest: Destination) => ranges.get(keyOf(dest)) };
+  return { model, details, owners, destination, identity, restore, range: (dest: Destination) => ranges.get(keyOf(dest)) };
 }
