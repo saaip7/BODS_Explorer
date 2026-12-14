@@ -1,4 +1,6 @@
-# BODS Explorer v0.2.3
+# BODS Explorer v0.2.4
+
+The standalone working XML viewer shows canvas annotations and dedicated SQL and Case inspectors. Select a sticky note to read its complete text or use **Hide annotations** to clear the canvas. Double-click a SQL node to view and copy the original statement, switch configurations and inspect its declared output columns. Case nodes show named outgoing ports and mark defaults from the XML. The **Schema** tab distinguishes upstream fields and a derived branch schema from declared output columns.
 
 Open `dist/index.html` directly in Edge or Chrome and use **Open XML** to choose a local SAP Data Services export. For a synthetic walkthrough, open `tests/fixtures/viewer.xml`, then double-click **DF_ORDERS** and **QR_ORDERS**. Use the Object Explorer to open **DS_DEMO** under Datastores and inspect its two table schemas.
 

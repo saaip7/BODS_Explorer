@@ -197,7 +197,7 @@ export function App() {
         <div className="brand">
           <span className="brand-icon"><FileCode2 size={18} aria-hidden="true" /></span>
           <div className="brand-title"><h1>BODS Explorer</h1>
-            <div className="brand-meta"><span className="version">v0.2.3</span><span className="brand-credit">by ip</span></div>
+            <div className="brand-meta"><span className="version">v0.2.4</span><span className="brand-credit">by ip</span></div>
           </div>
         </div>
         <div className="toolbar">
@@ -240,7 +240,7 @@ export function App() {
       {contextNotice && <p className="catalog-banner" role="status">{contextNotice}</p>}
       {error && <div role="alert" className="load-error"><AlertTriangle size={17} aria-hidden="true" /><div>{error}{opened && <span> The previous file is still open.</span>}</div></div>}
       <ReferencePresentation.Provider value={{ result, focus, openRecord: showRecord }}>
-        <Viewer filename={opened?.filename ?? 'No working XML'} model={inspection?.model ?? emptyModel} details={inspection?.details} panels={{
+        <Viewer filename={opened?.filename ?? 'No working XML'} model={inspection?.model ?? emptyModel} details={inspection?.details} annotations={inspection?.annotations} panels={{
           workingOpen: !!opened, workingRevision: opened?.revision ?? 0, dirty: session.dirty, openFile: pickFile, projects,
           activateWorking: () => setActiveRef(undefined), activeReference: tab?.key,
           activateReference: setActiveRef, closeReference,

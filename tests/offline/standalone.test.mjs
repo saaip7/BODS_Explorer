@@ -332,6 +332,46 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     await waitFor(() => within('main').includes('Safe configuration'));
     assert.doesNotMatch(document.body.textContent, /WITHHELD_(?:PAYLOAD|DEFAULT|PASSWORD)_MARKER/);
 
+    setInput('sql-case.xml', await fixture('sql-case-viewer.xml'));
+    await waitFor(() => within('main h2') === 'DF_SQL_MERGE');
+    assert.equal(document.querySelectorAll('main [data-annotation]').length, 1);
+    assert.equal(document.querySelectorAll('main [data-edge]').length, 7);
+    document.querySelector('main [data-annotation]').click();
+    await waitFor(() => within('.inspector-panel .annotation-text') === 'Review & confirm.\r\n  Keep all five inputs < 1 day old.');
+    button('Hide annotations');
+    await waitFor(() => !document.querySelector('main [data-annotation]'));
+    button('Show annotations');
+    await waitFor(() => document.querySelector('main [data-annotation]'));
+    canvasNode('SQL_ONE');
+    await waitFor(() => within('main h2') === 'SQL_ONE' && document.querySelector('main .sql-inspector'));
+    button('Copy SQL', document.querySelector('main'));
+    await waitFor(() => copied === "SELECT ITEM_ID, 'Y' AS FLAG\n  FROM LAB.ITEMS\n WHERE SCORE >= 5 AND SCORE < 9;  ");
+    const config = document.querySelector('main .sql-configuration select');
+    config.value = '1';
+    config.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await waitFor(() => within('main .script-code').includes("'N' AS FLAG"));
+    button('Output Schema', document.querySelector('main'));
+    await waitFor(() => within('main').includes('ITEM_ID') && within('main').includes('FLAG'));
+    button('Properties', document.querySelector('main'));
+    await waitFor(() => within('main').includes('DS_SYNTHETIC') && within('main').includes('PostgreSQL'));
+    button('Back to parent object');
+    await waitFor(() => within('main h2') === 'DF_SQL_MERGE');
+    canvasNode('MERGED');
+    await waitFor(() => within('main').includes('Derived from matching input schemas'));
+    row('DF_CASE_ROUTING');
+    await waitFor(() => within('main h2') === 'DF_CASE_ROUTING');
+    assert.equal(document.querySelectorAll('main [data-annotation]').length, 3);
+    assert.deepEqual([...document.querySelectorAll('main .edge-port-label')].map(item => item.textContent), ['Case_CREATE', 'Case_EXTEND', 'Case_DROPPED']);
+    assert.equal(document.querySelectorAll('main [data-output-port]').length, 3);
+    canvasNode('Case Operation');
+    await waitFor(() => within('main h2') === 'Case Operation' && within('main .case-default') === 'Default');
+    assert.match(within('main'), /COMPARE\.SCORE < 5/);
+    assert.match(within('main'), /UI condition differs/);
+    button('Schema', document.querySelector('main'));
+    await waitFor(() => within('main').includes('Derived branch schema') && within('main').includes('Declared without columns'));
+    button('Properties', document.querySelector('main'));
+    await waitFor(() => within('main').includes('Preserve_Expression_Order'));
+
     const inertXml = Buffer.from(`
       <?xml-stylesheet type="text/xsl" href="https://example.invalid/WITHHELD"?>
       <DataIntegratorExport>

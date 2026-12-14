@@ -3,6 +3,8 @@ import type { CallIndex, ObserveStep } from './parse.ts';
 import { metadataIndex, namedTransform, readFlow } from './resolve.ts';
 import { attributes, children, descendants, displayName, displayTag, expressionPolicy, readFields, tag } from './xml.ts';
 import type { ExplorerModel, Field, Property, SafeText, Step, Workspace } from './types.ts';
+import { readAnnotations, readCase, readSql } from './transformXml.ts';
+import type { Annotation, CaseDetail, OutputSchema, SqlDetail } from './transformXml.ts';
 
 export interface Statement { kind: string; text: SafeText; variables: string[]; functions: string[] }
 export interface ScriptDetail {
@@ -21,7 +23,9 @@ export interface ObjectDetail {
   withheld: number;
   conditions: SafeText[];
   script?: ScriptDetail;
-  schemas: { label: string; fields: Field[] }[];
+  sql?: SqlDetail;
+  caseDetail?: CaseDetail;
+  schemas: OutputSchema[];
 }
 type Policy = ReturnType<typeof expressionPolicy>;
 
@@ -188,8 +192,11 @@ function detail(element: Element, title: string, policy: Policy): ObjectDetail {
 // The enriched model is only consumed by the standalone working viewer.
 export function inspectWorking(workspace: Workspace, model: ExplorerModel = workspace.model) {
   const root = workspace.document.documentElement;
-  const policy = expressionPolicy(root);
+  const policy = expressionPolicy(root, true);
   const details = new Map<string, ObjectDetail>();
+  const annotations = new Map<string, readonly Annotation[]>();
+  const rebuiltFlows = new Set<string>();
+  const flowDiagnostics: ExplorerModel['diagnostics'][number][] = [];
   const index: CallIndex = new Map([['workflow', new Map()], ['dataflow', new Map()]]);
   const entries = model.definitions.map((def, i) => {
     const element = root.children[i]!;
@@ -235,16 +242,31 @@ export function inspectWorking(workspace: Workspace, model: ExplorerModel = work
       return { ...def, steps: readSteps(element, def.id, index, [], report, observe(0)) };
     }
     if (def.kind !== 'dataflow') return def;
+    const notes = readAnnotations(element, def.id, policy);
+    if (notes.length) annotations.set(def.id, notes);
     const transforms = children(element, 'DITransforms').flatMap(block => Array.from(block.children));
     const extended = transforms.some(el => namedTransform(el) && namedTransform(el) !== 'Merge');
-    const projection = extended ? readFlow(element, def.id, metadata, policy, report, true) : def;
+    if (extended) rebuiltFlows.add(def.id);
+    const projection = extended ? readFlow(element, def.id, metadata, policy, (code, message, definitionId, nodeId) => {
+      flowDiagnostics.push({ code, message, definitionId, nodeId });
+    }, true) : def;
+    const nodes = [...projection.nodes];
     for (const [n, node] of projection.nodes.entries()) {
       if (node.kind === 'query') continue;
       const el = transforms[n]!;
       const transform = namedTransform(el);
-      details.set(node.id, { ...detail(el, transform ?? node.label, policy), transform });
+      const data = detail(el, transform ?? node.label, policy);
+      data.transform = transform;
+      if (transform === 'SQL') {
+        data.sql = readSql(el, policy);
+        // Only declared, display-safe SQL fields enter the working graph.
+        nodes[n] = { ...node, fields: data.schemas.flatMap(schema => schema.fields) };
+      }
+      if (transform === 'Case Operation') data.caseDetail = readCase(el, policy);
+      details.set(node.id, data);
     }
-    return extended ? { ...def, nodes: projection.nodes.map((node, n) => ({ ...node, query: def.nodes[n]?.query })), edges: projection.edges } : def;
+    return extended ? { ...def, nodes: nodes.map((node, n) => ({ ...node, query: def.nodes[n]?.query })), edges: projection.edges } : def;
   });
-  return { model: { ...model, definitions, definitionsById: new Map(definitions.map(def => [def.id, def])) }, details };
+  const diagnostics = [...model.diagnostics.filter(item => !item.definitionId || !rebuiltFlows.has(item.definitionId)), ...flowDiagnostics];
+  return { model: { ...model, definitions, diagnostics, definitionsById: new Map(definitions.map(def => [def.id, def])) }, details, annotations };
 }

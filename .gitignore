@@ -24,6 +24,7 @@ BODS_Reference_Context_*.json
 !/tests/fixtures/mapping-lab.xml
 !/tests/fixtures/reference-only.xml
 !/tests/fixtures/extended-viewer.xml
+!/tests/fixtures/sql-case-viewer.xml
 !/tests/fixtures/trial-column_modified.xml
 !/tests/fixtures/trial-zero_modified.xml
 !/tests/fixtures/trial-empty_modified.xml

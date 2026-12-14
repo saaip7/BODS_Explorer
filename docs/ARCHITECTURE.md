@@ -376,9 +376,11 @@ Execute RR-01–20 in METADATA_CATALOG_SPEC.md and retain MC regressions. Test b
 | 0.1.4 | Linked read-only VS Code preview | VSCODE_EXTENSION_SPEC.md; initial user trial reported, full acceptance unverified |
 | 0.2.0 | Trusted local catalog (HTML-first) | Existing foundation; MC-01–16 regression |
 | 0.2.1 | Repository-driven development (HTML only) | Existing build; RR-01–20 regressions |
-| 0.2.2 | Unified repository workspace and direct where-used | Current; WS-01–18 + RR/MC regressions |
+| 0.2.2 | Unified repository workspace and direct where-used | WS-01–18 + RR/MC regressions |
+| 0.2.3 | Extended object and transform inspection | Standalone working XML projection |
+| 0.2.4 | Data Flow annotations and SQL and Case inspectors | Synthetic fixtures, local XML compatibility and standalone regression |
 
-Later work: further dependency analysis (0.2.3), broader mapping editing (0.3), comparison/lineage/impact analysis (0.4), visual builder (0.5+). Keep UI simple; no refactor for hypothetical future features.
+The v0.2.4 working inspection projection registers SQL schemas and Case switch ports in the existing two-pass resolver. Annotations use their own per-flow data and layout. SQL uses the Script viewer's read-only code component. Case schema derivation is confined to its inspector. The base model for the repository, mapping transactions and XML export retains its existing scope. Further repository work, broader mapping editing, lineage and visual building remain deferred.
 
 ## 14. Known limitations and open decisions
 

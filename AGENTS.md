@@ -18,7 +18,7 @@ When requirements conflict, do not silently expand the scope or invent XML synta
 
 ## Current milestone and scope
 
-Implement **v0.2.2 — Repository Redesign and Workspace Integration**, standalone HTML only. Latest supplied build index(4).html identifies itself as v0.2.1 and has reference checks/context controls. User reports verification is useful but separated pages and flat metadata list remain unsatisfactory. Do not claim full acceptance. Read WORKSPACE_DESIGN_SPEC.md first for this increment. It supersedes older separate-mode layouts; keep MC/RR/security/native gates.
+Implement **v0.2.4 — Annotation, SQL & Case Transform Viewer** in the standalone HTML. Preserve the existing unified workspace and its MC/RR/security/native gates. Repository development and VS Code extension changes are deferred.
 
 | Version | Scope | Status |
 | --- | --- | --- |
@@ -28,6 +28,7 @@ Implement **v0.2.2 — Repository Redesign and Workspace Integration**, standalo
 | 0.2.1 | Repository checks, context and approved updates | Existing implementation observed; RR regressions |
 | 0.2.2 | Unified workspace, hierarchical repository, metadata integrity repair, direct where-used | Implemented in standalone HTML. Live-browser visual acceptance pending |
 | 0.2.3 | Extended Script, control-flow, and transform inspection | Standalone working XML viewer. Further repository development is paused |
+| 0.2.4 | Data Flow annotations, SQL source and Case branch inspection | Standalone working XML viewer |
 | 0.3+ | Advanced edits, comparison, lineage, builder | Deferred |
 
 Deliver the full workspace in one release. Inspect actual source and test baseline; repair evidenced extraction gaps before styling. Use one app shell with persistent repository/working XML trees, real object tabs, inspector and Problems drawer. Do not retain separate full-screen XML/catalog modes. Keep one canonical definition per scoped identity; derive hierarchy and reverse indexes from actual records. Direct where-used is required; broader dependency analysis is deferred. Retain active validation, selected approved AI context, explicit trusted registration and portable JSON save/reopen. No new database, runtime, external service or VS Code feature. See WORKSPACE_DESIGN_SPEC.md for exact layout and behavior.
