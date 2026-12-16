@@ -268,6 +268,8 @@ The current feature is mapping replacement, not a free-form BODS language editor
 
 Do not change loader behavior, source/target bindings, variable defaults, business rules or field metadata as a side effect. The tool must not silently repair other existing problems in the file.
 
+The standalone **Variables & Parameters** view supports explicit edits to existing, uniquely bound job global defaults in the observed simple quoted `VARCHAR` format. Use the existing preview, review, reset and guarded Save As flow. Runtime values, script assignments and substitutions remain outside the edit scope. Job defaults are working XML content and are excluded from catalog storage and context packages.
+
 ## 9. Technical architecture
 
 ### 9.1 Minimal stack

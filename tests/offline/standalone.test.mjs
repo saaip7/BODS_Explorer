@@ -372,6 +372,29 @@ test('the single HTML bundles its assets and handles synthetic files with extern
     button('Properties', document.querySelector('main'));
     await waitFor(() => within('main').includes('Preserve_Expression_Order'));
 
+    setInput('variables.xml', Buffer.from(`<DataIntegratorExport><DIJob name="JB_VARIABLES">
+      <DIVariables><DIElement name="$FLAG" paramType="GLOBAL" datatype="VARCHAR" size="3"/></DIVariables>
+      <DIAttributes><DIAttribute name="job_GV_$FLAG" value="'OLD'"/></DIAttributes>
+    </DIJob></DataIntegratorExport>`));
+    await waitFor(() => within('main h2') === 'JB_VARIABLES');
+    button('Variables & Parameters (1)', document.querySelector('main'));
+    await waitFor(() => within('.job-variable-value') === 'OLD');
+    button('Edit default', document.querySelector('main'));
+    await waitFor(() => document.querySelector('.job-variable-actions input'));
+    const defaultInput = document.querySelector('.job-variable-actions input');
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(defaultInput, 'NEW');
+    defaultInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    button('Apply', document.querySelector('main'));
+    await waitFor(() => within('.job-variable-value') === 'NEW');
+    button('Control Flow', document.querySelector('main'));
+    await waitFor(() => document.querySelector('main .canvas'));
+    button('Variables & Parameters (1)', document.querySelector('main'));
+    await waitFor(() => within('.job-variable-value') === 'NEW');
+    button('Save As XML');
+    await waitFor(() => within('dialog[open]').includes('$FLAG'));
+    button('Download XML', document.querySelector('dialog'));
+    await waitFor(() => download === 'variables_modified.xml');
+
     const inertXml = Buffer.from(`
       <?xml-stylesheet type="text/xsl" href="https://example.invalid/WITHHELD"?>
       <DataIntegratorExport>

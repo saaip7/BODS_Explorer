@@ -6,6 +6,8 @@ Open `dist/index.html` directly in Edge or Chrome and use **Open XML** to choose
 
 The viewer includes Job and Workflow control flow, connected dataflow canvases, node and table details, and Query schema and mapping inspection. Object tabs and visual repositioning are scoped to the open file. The standalone viewer needs no server or installed runtime.
 
+Open a Job and choose **Variables & Parameters** to inspect declarations and available job defaults. **Edit default** supports simple existing `VARCHAR` values. For a preview-only file, apply the change in memory and use **Copy value** to carry it into Designer. For an eligible reference-only file, use **Save As XML** to export an experimental copy for native validation.
+
 ## Inspect Scripts and transforms
 
 Click a working XML node to see its inspector, or double-click to open its detail tab. The standalone Script tab displays the complete decoded `ui_script_text` of the opened file, including SQL, comments, and string literals. Copy Script copies that source. Structured statements are available separately and supply the default view when the XML omits source text. If a function export declares parameters, variables, or an explicit return type in a supported form, its inspector displays those declarations. Dotted control-flow links show branch membership.

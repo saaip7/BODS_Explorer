@@ -1,4 +1,5 @@
 import { expressionPolicy, isKnownSetting, isTableSetting, tag } from './xml.ts';
+import { readVariableBindings } from './jobVariables.ts';
 
 // Only recognized reference metadata may travel with a mapping correction.
 // A display-safe field alone says nothing about other objects in the file.
@@ -56,6 +57,7 @@ export function exportIssue(doc: Document): string | undefined {
   }
   if (doc.querySelector('DIAttribute[name="connection_port"], DIFileTarget[filename], DIFileSource[filename], DITable[database]')) return protectedFile;
   const show = expressionPolicy(doc.documentElement);
+  const variableDefaults = new Map<Element, Set<Element>>();
   const protectedValue = (value: string) => sensitive.test(value) || show(value).state === 'protected';
   // Visit comments and processing instructions outside the root as well.
   const walker = doc.createTreeWalker(doc, 0xffffffff);
@@ -83,7 +85,15 @@ export function exportIssue(doc: Document): string | undefined {
         return 'This file contains unsupported numeric field metadata.';
       }
     }
-    if (tag(element) === 'DIAttribute' && !propertyAllowed(element)) return unknownProperty;
+    if (tag(element) === 'DIAttribute' && !propertyAllowed(element)) {
+      const job = element.parentElement?.parentElement;
+      if (!job || tag(job) !== 'DIJob' || job.parentElement !== doc.documentElement
+        || !element.getAttribute('name')?.startsWith('job_GV_')) return unknownProperty;
+      if (!variableDefaults.has(job)) {
+        variableDefaults.set(job, new Set(readVariableBindings(job, show).flatMap(binding => binding.property ? [binding.property] : [])));
+      }
+      if (!variableDefaults.get(job)!.has(element)) return unknownProperty;
+    }
     if (element.parentElement?.tagName === 'LDRConfiguration') {
       const value = element.getAttribute('value');
       if (element.childElementCount || (value !== null && element.textContent?.trim())

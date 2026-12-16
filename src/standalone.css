@@ -296,6 +296,9 @@
 .case-branch { padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; }
 .case-branch h4, .case-branch p { margin: 3px 0 7px; }
 .case-default { margin-left: 8px; font-size: 11px; color: #47376c; background: #efe9f8; border-radius: 3px; padding: 2px 5px; }
+.job-variable-value { white-space: pre-wrap; }
+.job-variable-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.job-variable-actions input { width: 9em; max-width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); background: var(--surface); }
 
 @media (max-width: 1160px) {
   .unified-grid .inspector-panel { position: relative; }

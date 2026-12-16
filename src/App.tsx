@@ -226,9 +226,9 @@ export function App() {
           </div>}
         </div>
         {opened && !tab && <div className="working-actions">
-          {session.active && <span>{session.changes.length} modified · {session.draftCount} drafts</span>}
-          {session.active && <button className="tool-button" disabled={!session.changes.length && !session.draftCount} onClick={() => {
-            if (window.confirm('Reset all applied mappings and pending drafts?')) session.reset();
+          {session.active && <span>{session.changeCount} modified · {session.draftCount} drafts</span>}
+          {session.active && <button className="tool-button" disabled={!session.changeCount && !session.draftCount} onClick={() => {
+            if (window.confirm('Reset all applied changes and pending drafts?')) session.reset();
           }}>Reset All Changes</button>}
           {session.active && opened.editor.previewOnly && <button className="tool-button" disabled={session.draftCount > 0} onClick={() => setReview(true)}>Review Changes</button>}
           <button className="tool-button" title={opened.editor.fileIssue ?? 'Review mappings before downloading'}
@@ -240,7 +240,8 @@ export function App() {
       {contextNotice && <p className="catalog-banner" role="status">{contextNotice}</p>}
       {error && <div role="alert" className="load-error"><AlertTriangle size={17} aria-hidden="true" /><div>{error}{opened && <span> The previous file is still open.</span>}</div></div>}
       <ReferencePresentation.Provider value={{ result, focus, openRecord: showRecord }}>
-        <Viewer filename={opened?.filename ?? 'No working XML'} model={inspection?.model ?? emptyModel} details={inspection?.details} annotations={inspection?.annotations} panels={{
+        <Viewer filename={opened?.filename ?? 'No working XML'} model={inspection?.model ?? emptyModel} details={inspection?.details}
+          annotations={inspection?.annotations} variables={inspection?.variables} panels={{
           workingOpen: !!opened, workingRevision: opened?.revision ?? 0, dirty: session.dirty, openFile: pickFile, projects,
           activateWorking: () => setActiveRef(undefined), activeReference: tab?.key,
           activateReference: setActiveRef, closeReference,

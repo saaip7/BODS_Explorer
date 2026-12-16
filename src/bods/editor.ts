@@ -2,6 +2,8 @@ import { parseWorkspace } from './parse.ts';
 import { bindTables } from './tableMappings.ts';
 import type { TableBindings } from './tableMappings.ts';
 import { exportIssue } from './exportPolicy.ts';
+import { planJobVariables } from './jobVariables.ts';
+import type { VariableEdit } from './jobVariables.ts';
 import { attributes, children } from './xml.ts';
 import type { Definition, ExplorerModel, Field, FlowNode, Workspace } from './types.ts';
 
@@ -172,11 +174,13 @@ function plan(original: Workspace, edits: readonly Edit[], literals: boolean, bi
   });
 }
 
-function transact(original: Workspace, edits: readonly Edit[], literals: boolean) {
+function transact(original: Workspace, edits: readonly Edit[], literals: boolean, variableEdits: readonly VariableEdit[] = []) {
   checkFile(original.document);
   const beforeBindings = bindTables(original);
   const changes = plan(original, edits, literals, beforeBindings);
-  if (!changes.length) return { workspace: original, changes };
+  const variableChanges = planJobVariables(original, variableEdits).map(item => item.change)
+    .filter(change => change.replacement !== change.original);
+  if (!changes.length && !variableChanges.length) return { workspace: original, changes, variableChanges };
   const doc = original.document.cloneNode(true) as Document;
   const bindings = bindTables(original, doc);
   for (const change of changes) {
@@ -187,10 +191,18 @@ function transact(original: Workspace, edits: readonly Edit[], literals: boolean
     ui.setAttribute('value', change.replacement);
     tableMapping?.setAttribute('value', change.replacement);
   }
+  for (const { change, property } of planJobVariables(original, variableChanges, doc)) {
+    property.setAttribute('value', "'" + change.replacement + "'");
+  }
 
   const workspace = parseWorkspace(new TextEncoder().encode(new XMLSerializer().serializeToString(doc)));
   checkFile(workspace.document);
   const restored = workspace.document.cloneNode(true) as Document;
+  const undo = variableChanges.map(change => ({ ...change, replacement: change.original }));
+  for (const [index, { change, property }] of planJobVariables(workspace, undo, restored).entries()) {
+    requireValue(change.original === variableChanges[index]!.replacement, 'Export failed job default verification.');
+    property.setAttribute('value', "'" + change.replacement + "'");
+  }
   const parsedBindings = bindTables(workspace, restored);
   for (const change of changes) {
     const parsed = locate(restored, workspace, change, parsedBindings);
@@ -204,7 +216,7 @@ function transact(original: Workspace, edits: readonly Edit[], literals: boolean
     parsed.tableMapping?.setAttribute('value', change.original);
   }
   requireValue(restored.isEqualNode(original.document), 'Export would change unrelated XML.');
-  return { workspace, changes };
+  return { workspace, changes, variableChanges };
 }
 
 // Restricted inputs can preview a validated mapping using the display model alone.
@@ -259,7 +271,7 @@ export async function openMappingEditor(workspace: Workspace) {
   const fileIssue = bindingIssue ?? exportIssue(workspace.document);
   const trial = fileIssue ? null : await openTrial(workspace);
   const previewOnly = Boolean(fileIssue && !bindingIssue && bindings.size && !workspace.model.inventory.definitions.datastore);
-  const stage = trial ?? ((edits: readonly Edit[]) => stageMappings(workspace, edits));
+  const stage = (edits: readonly Edit[], variables: readonly VariableEdit[] = []) => transact(workspace, edits, Boolean(trial), variables);
   function fieldIssue(address: FieldAddress) {
     try {
       editableTarget(workspace.document, workspace, address, bindings);
@@ -267,13 +279,14 @@ export async function openMappingEditor(workspace: Workspace) {
       return failure instanceof Error ? failure.message : 'Mapping details are unavailable.';
     }
   }
-  function apply(edits: readonly Edit[]) {
+  function apply(edits: readonly Edit[], variables: readonly VariableEdit[] = []) {
     if (previewOnly) {
       const changes = plan(workspace, edits, false, bindings);
-      return { changes, model: previewModel(workspace.model, changes) };
+      const variableChanges = planJobVariables(workspace, variables).map(item => item.change);
+      return { changes, variableChanges, model: previewModel(workspace.model, changes) };
     }
-    const result = stage(edits);
-    return { changes: result.changes, model: result.workspace.model, workspace: result.workspace };
+    const result = stage(edits, variables);
+    return { changes: result.changes, variableChanges: result.variableChanges, model: result.workspace.model, workspace: result.workspace };
   }
   return { fileIssue, fieldIssue, literals: Boolean(trial), previewOnly, apply, stage };
 }

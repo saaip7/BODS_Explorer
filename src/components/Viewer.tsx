@@ -11,6 +11,8 @@ import type { ObjectDetail } from '../bods/inspection.ts';
 import type { Annotation } from '../bods/transformXml.ts';
 import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from './Inspectors.tsx';
 import { useMappings } from './MappingEditor.tsx';
+import { JobVariables } from './JobVariables.tsx';
+import type { JobVariable } from '../bods/jobVariables.ts';
 import { ObjectExplorer } from './ObjectExplorer.tsx';
 import type { Selection } from './ObjectExplorer.tsx';
 import { ReferenceIndicator, useReference } from '../repository/presentation.tsx';
@@ -112,9 +114,10 @@ interface WorkspacePanels {
   dirty: boolean;
   projects: readonly WorkingProject[];
 }
-export function Viewer({ filename, model, panels, details, annotations }: {
+export function Viewer({ filename, model, panels, details, annotations, variables }: {
   filename: string; model: ExplorerModel; panels: WorkspacePanels; details?: ReadonlyMap<string, ObjectDetail>;
   annotations?: ReadonlyMap<string, readonly Annotation[]>;
+  variables?: ReadonlyMap<string, readonly JobVariable[]>;
 }) {
   const session = useMappings();
   const request = useReference()?.focus;
@@ -127,6 +130,7 @@ export function Viewer({ filename, model, panels, details, annotations }: {
   const [focused, setFocused] = useState<string>();
   const [treeKey, setTreeKey] = useState(first?.id ?? 'file');
   const [workingRevision, setWorkingRevision] = useState(panels.workingRevision);
+  const [variablesOpen, setVariablesOpen] = useState<string>();
   const canvases = useRef(new Map<string, CanvasMemory>());
   const selections = useRef(new Map<string, string>());
   const queryViews = useRef(new Map<string, { field: number; clause: 'Mapping' | ClauseName | 'Properties' }>());
@@ -136,6 +140,7 @@ export function Viewer({ filename, model, panels, details, annotations }: {
     setActive(first?.id ?? 'file');
     setTreeKey(first?.id ?? 'file');
     setFocused(undefined);
+    setVariablesOpen(undefined);
     canvases.current.clear();
     selections.current.clear();
     queryViews.current.clear();
@@ -190,6 +195,7 @@ export function Viewer({ filename, model, panels, details, annotations }: {
     else if (model.definitionsById.has(request.definition)) {
       open(request.definition);
       if (request.child && index.steps.has(request.child)) {
+        setVariablesOpen(undefined);
         setFocused(request.child);
         setRightOpen(true);
       }
@@ -209,6 +215,7 @@ export function Viewer({ filename, model, panels, details, annotations }: {
   function selectTree(entry: Selection) {
     if (!entry.itemId && entry.canOpen && entry.definitionId) { openTree(entry); return; }
     if (entry.itemId && entry.definitionId) {
+      setVariablesOpen(undefined);
       if (entry.definitionId !== active) open(entry.definitionId);
       else panels.activateWorking();
       selections.current.set(entry.definitionId, entry.itemId);
@@ -232,6 +239,8 @@ export function Viewer({ filename, model, panels, details, annotations }: {
   const currentTab = tabs.find((tab) => tab.id === active);
   const parent = currentTab?.from;
   const definitionGraph = definition?.kind === 'job' || definition?.kind === 'workflow' || definition?.kind === 'dataflow' ? definition : undefined;
+  const declarations = variables?.get(active);
+  const showingVariables = !!declarations && variablesOpen === active;
   const diagram = useMemo(() => definitionGraph && makeDiagram(definitionGraph, model.definitionsById, details), [definitionGraph, model.definitionsById, details]);
   if (diagram && !canvases.current.has(active)) canvases.current.set(active, {});
   const selectedNode = focused ? index.nodes.get(focused)?.node : nodeView?.node;
@@ -276,7 +285,7 @@ export function Viewer({ filename, model, panels, details, annotations }: {
           {panels.workingOpen && <button className="tab-file" aria-current={!viewingRef && active === 'file' ? 'page' : undefined} onClick={() => activate('file')} title={filename}><FileCode2 size={16} /><span className="visually-hidden">Working XML</span></button>}
           {tabs.map(({ id }) => <div className="object-tab" key={id} data-active={!viewingRef && id === active}>
             <button aria-current={!viewingRef && id === active ? 'page' : undefined} title={`Working XML / ${filename} / ${describe(id).label}`} onClick={() => activate(id)}>
-              <small>XML</small>{describe(id).label}{session?.changes.some(c => c.query === id) && ' · modified'}</button>
+              <small>XML</small>{describe(id).label}{(session?.changes.some(c => c.query === id) || session?.variableChanges.some(c => c.job === id)) && ' · modified'}</button>
             <button className="tab-close" aria-label={`Close tab ${describe(id).label}`} onClick={() => dismiss(id)}><X size={14} /></button>
           </div>)}
           {panels.referenceTabs.map(tab => <div className="object-tab" key={tab.key} data-active={tab.key === panels.activeReference}>
@@ -303,7 +312,12 @@ export function Viewer({ filename, model, panels, details, annotations }: {
             {nodeView?.node.query && <span>{nodeView.node.query.fields.length} output fields</span>}
           </div>
         </header>
-        {diagram && <FlowCanvas key={active} diagram={diagram} memory={canvases.current.get(active)} selectedId={focused} annotations={annotations?.get(active)}
+        {declarations && <div className="clause-tabs" aria-label="Job view">
+          <button aria-pressed={!showingVariables} onClick={() => setVariablesOpen(undefined)}>Control Flow</button>
+          <button aria-pressed={showingVariables} onClick={() => setVariablesOpen(active)}>Variables &amp; Parameters ({declarations.length})</button>
+        </div>}
+        {showingVariables && <JobVariables key={active} job={active} variables={declarations} />}
+        {diagram && !showingVariables && <FlowCanvas key={active} diagram={diagram} memory={canvases.current.get(active)} selectedId={focused} annotations={annotations?.get(active)}
           select={(id) => { selections.current.set(active, id); setFocused(id); setRightOpen(true); }}
           open={(id) => open(id, undefined, active)} />}
         {nodeView?.node.query && <QueryInspector key={`${active}/${currentTab?.revision ?? 0}`} node={nodeView.node}
@@ -374,7 +388,7 @@ export function Viewer({ filename, model, panels, details, annotations }: {
         </aside>
       </>}
     </div>
-    <footer className="status-bar"><span title={session?.editor?.fileIssue}>Offline · {session?.editor?.previewOnly ? 'Mapping preview only' : session?.active ? 'Experimental mapping editor'
+    <footer className="status-bar"><span title={session?.editor?.fileIssue}>Offline · {session?.editor?.previewOnly ? 'Preview only' : session?.active ? 'Experimental XML editor'
       : session?.editor?.fileIssue ? 'Read-only' : 'View mode'}</span><span>{descriptor.label}</span>
       <button onClick={() => setRightOpen(true)}>{warnings.length ? `${warnings.length} viewer warnings` : 'No viewer warnings'}</button>
     </footer>

@@ -5,6 +5,8 @@ import { attributes, children, descendants, displayName, displayTag, expressionP
 import type { ExplorerModel, Field, Property, SafeText, Step, Workspace } from './types.ts';
 import { readAnnotations, readCase, readSql } from './transformXml.ts';
 import type { Annotation, CaseDetail, OutputSchema, SqlDetail } from './transformXml.ts';
+import { readVariableBindings } from './jobVariables.ts';
+import type { JobVariable } from './jobVariables.ts';
 
 export interface Statement { kind: string; text: SafeText; variables: string[]; functions: string[] }
 export interface ScriptDetail {
@@ -195,6 +197,8 @@ export function inspectWorking(workspace: Workspace, model: ExplorerModel = work
   const policy = expressionPolicy(root, true);
   const details = new Map<string, ObjectDetail>();
   const annotations = new Map<string, readonly Annotation[]>();
+  const variables = new Map<string, readonly JobVariable[]>();
+  const showVariable = expressionPolicy(root);
   const rebuiltFlows = new Set<string>();
   const flowDiagnostics: ExplorerModel['diagnostics'][number][] = [];
   const index: CallIndex = new Map([['workflow', new Map()], ['dataflow', new Map()]]);
@@ -239,6 +243,7 @@ export function inspectWorking(workspace: Workspace, model: ExplorerModel = work
     const element = entries[i]!.element;
     if (def.kind === 'scriptFunction' || def.kind === 'unknown') details.set(def.id, detail(element, def.label, policy));
     if (def.kind === 'job' || def.kind === 'workflow') {
+      variables.set(def.id, readVariableBindings(element, showVariable).map(binding => binding.variable));
       return { ...def, steps: readSteps(element, def.id, index, [], report, observe(0)) };
     }
     if (def.kind !== 'dataflow') return def;
@@ -268,5 +273,5 @@ export function inspectWorking(workspace: Workspace, model: ExplorerModel = work
     return extended ? { ...def, nodes: nodes.map((node, n) => ({ ...node, query: def.nodes[n]?.query })), edges: projection.edges } : def;
   });
   const diagnostics = [...model.diagnostics.filter(item => !item.definitionId || !rebuiltFlows.has(item.definitionId)), ...flowDiagnostics];
-  return { model: { ...model, definitions, diagnostics, definitionsById: new Map(definitions.map(def => [def.id, def])) }, details, annotations };
+  return { model: { ...model, definitions, diagnostics, definitionsById: new Map(definitions.map(def => [def.id, def])) }, details, annotations, variables };
 }
