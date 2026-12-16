@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { definitionLabels, nodeLabels } from '../bods/types.ts';
 import type { Definition, ExplorerModel, FlowNode, Step } from '../bods/types.ts';
 import type { ObjectDetail } from '../bods/inspection.ts';
+import type { JobVariable } from '../bods/jobVariables.ts';
 import type { Annotation } from '../bods/transformXml.ts';
 import { makeDiagram } from '../layout.ts';
 import { ExtendedInspector } from './ExtendedInspector.tsx';
@@ -11,6 +12,7 @@ import { FlowCanvas } from './FlowCanvas.tsx';
 import type { CanvasView } from './FlowCanvas.tsx';
 import { DefinitionInspector, Fields, NodeInspector, QueryInspector, StepInspector } from './Inspectors.tsx';
 import { useMappings } from './MappingEditor.tsx';
+import { JobVariables } from './JobVariables.tsx';
 import { ObjectExplorer } from './ObjectExplorer.tsx';
 import type { Selection } from './ObjectExplorer.tsx';
 
@@ -93,9 +95,10 @@ function SearchBox({ hits, open }: { hits: SearchHit[]; open: (id: string, field
   </div>;
 }
 
-export function Viewer({ filename, model, details, annotations }: {
+export function Viewer({ filename, model, details, annotations, variables }: {
   filename: string; model: ExplorerModel; details?: ReadonlyMap<string, ObjectDetail>;
   annotations?: ReadonlyMap<string, readonly Annotation[]>;
+  variables?: ReadonlyMap<string, readonly JobVariable[]>;
 }) {
   const session = useMappings();
   const source = useSource();
@@ -108,6 +111,7 @@ export function Viewer({ filename, model, details, annotations }: {
   const [tabs, setTabs] = useState<Tab[]>(first ? [{ id: first.id }] : []);
   const [active, setActive] = useState(first?.id ?? 'file');
   const [focused, setFocused] = useState<string>();
+  const [variablesOpen, setVariablesOpen] = useState<string>();
   const [treeKey, setTreeKey] = useState(first?.id ?? 'file');
   const [leftOpen, setLeftOpen] = useState(!compact);
   const [rightOpen, setRightOpen] = useState(!compact);
@@ -159,8 +163,12 @@ export function Viewer({ filename, model, details, annotations }: {
     const { id, field, part } = cursor;
     const owner = source?.owner(id);
     if (owner && !part && active === id) return;
-    if (owner && !part) {
+    if (variables?.has(id) && (part === 'Variable' || part === 'Job default')) {
+      open(id, undefined, undefined, true);
+      setVariablesOpen(id);
+    } else if (owner && !part) {
       open(owner, undefined, undefined, true);
+      if (variablesOpen === owner) setVariablesOpen(undefined);
       canvasSelections.current.set(owner, id);
       setFocused(id);
       setTreeKey(owner + '/' + id);
@@ -177,6 +185,7 @@ export function Viewer({ filename, model, details, annotations }: {
   function dismiss(id: string) {
     const position = tabs.findIndex((tab) => tab.id === id);
     const rest = tabs.filter((tab) => tab.id !== id);
+    if (variablesOpen === id) setVariablesOpen(undefined);
     setTabs(rest);
     if (active === id) activate(rest[Math.min(position, rest.length - 1)]?.id ?? 'file');
   }
@@ -184,6 +193,7 @@ export function Viewer({ filename, model, details, annotations }: {
   function selectTree(entry: Selection) {
     const id = entry.callId ?? entry.itemId ?? entry.definitionId;
     if (id) source?.reveal({ id });
+    if (variablesOpen && id && source?.owner(id) === variablesOpen) setVariablesOpen(undefined);
     setTreeKey(entry.key);
     setFocused(source && entry.callId ? entry.callId : entry.itemId ?? entry.definitionId);
     if (entry.definitionId && (!compact || (id && details?.has(id)))) {
@@ -206,6 +216,8 @@ export function Viewer({ filename, model, details, annotations }: {
   const parent = currentTab?.from;
   const definitionGraph = definition?.kind === 'job' || definition?.kind === 'workflow' || definition?.kind === 'dataflow' ? definition : undefined;
   const diagram = useMemo(() => definitionGraph && makeDiagram(definitionGraph, model.definitionsById, details), [definitionGraph, model.definitionsById, details]);
+  const declarations = variables?.get(active);
+  const showingVariables = !!declarations && variablesOpen === active;
   const selectedNode = focused ? index.nodes.get(focused)?.node : nodeView?.node;
   const selectedStep = focused ? index.steps.get(focused)?.step : undefined;
   const selectedNote = focused ? index.notes.get(focused) : undefined;
@@ -254,7 +266,12 @@ export function Viewer({ filename, model, details, annotations }: {
             {nodeView?.node.query && <span>{nodeView.node.query.fields.length} output fields</span>}
           </div>
         </header>
-        {diagram && <FlowCanvas key={active} diagram={diagram} views={views} flowId={active} selectedId={focused} annotations={annotations?.get(active)} select={(id) => {
+        {declarations && <div className="clause-tabs" aria-label="Job or Workflow view">
+          <button aria-pressed={!showingVariables} onClick={() => setVariablesOpen(undefined)}>Control Flow</button>
+          <button aria-pressed={showingVariables} onClick={() => setVariablesOpen(active)}>Variables &amp; Parameters ({declarations.length})</button>
+        </div>}
+        {showingVariables && <JobVariables key={active} owner={active} variables={declarations} />}
+        {diagram && !showingVariables && <FlowCanvas key={active} diagram={diagram} views={views} flowId={active} selectedId={focused} annotations={annotations?.get(active)} select={(id) => {
           source?.reveal({ id });
           canvasSelections.current.set(active, id);
           setFocused(id);
@@ -298,7 +315,10 @@ export function Viewer({ filename, model, details, annotations }: {
             {focusedDetail && <ExtendedInspector data={focusedDetail} allDetails={details} node={selectedNode} flow={focusedFlow} definitions={model.definitionsById} open={open} />}
             {selectedDefinition && <><p className="object-type">{definitionLabels[selectedDefinition.kind]}</p><h3 className="inspector-title">{selectedDefinition.label}</h3>
               {selectedDefinition.id !== active && <button className="inline-link" onClick={() => open(selectedDefinition.id)}>Open object</button>}
-              {(selectedDefinition.kind === 'job' || selectedDefinition.kind === 'workflow') && <>
+              {variables?.has(selectedDefinition.id) ? <button className="inline-link" onClick={() => {
+                open(selectedDefinition.id);
+                setVariablesOpen(selectedDefinition.id);
+              }}>Variables &amp; Parameters</button> : (selectedDefinition.kind === 'job' || selectedDefinition.kind === 'workflow') && <>
                 <h4>Declared variables</h4>{selectedDefinition.fields.length
                   ? <Fields fields={selectedDefinition.fields} /> : <p className="muted">No variable declarations in this export.</p>}
               </>}

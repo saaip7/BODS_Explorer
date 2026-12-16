@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { indexDocument } from '../src/source/index.ts';
 import { makeDiagram } from '../src/layout.ts';
@@ -158,4 +159,42 @@ test('GROUP BY UI metadata is navigable without guessing the group expression gr
   assert.equal(destination.part, 'GROUP BY');
   assert.equal(index.range(destination).tag, 'DIAttribute');
   assert.equal(index.model.definitions[1].nodes[1].query.clauses['GROUP BY'].state, 'unsupported');
+});
+
+test('job defaults and declarations follow their own job scope and withhold protected values', () => {
+  const global = name => `<DIElement name="${name}" paramType="GLOBAL" datatype="VARCHAR" size="3"/>`;
+  const job = (name, value, extra = '') => `<DIJob name="${name}">
+    <DIVariables>${global('$FLAG')}${global('$PASSWORD')}</DIVariables>
+    <DIParameters><DIElement name="$COUNT" datatype="INT" paramType="IN"/></DIParameters>
+    <DIAttributes><DIAttribute name="job_GV_$FLAG" value="'${value}'"/><DIAttribute name="job_GV_$PASSWORD" value="'XYZ'"/>${extra}</DIAttributes>
+  </DIJob>`;
+  const xml = '<DataIntegratorExport>' + job('ONE', 'ABC') + job('TWO', 'DEF')
+    + job('THREE', 'GHI', '<DIAttribute name="job_GV_$FLAG" value="\'JKL\'"/>') + '</DataIntegratorExport>';
+  const index = indexDocument(xml, 'variables', 1);
+  const [one, two, three] = index.model.definitions;
+  assert.equal(index.variables.get(one.id)[0].value, 'ABC');
+  assert.equal(index.variables.get(two.id)[0].value, 'DEF');
+  assert.equal(index.variables.get(three.id)[0].value, undefined);
+  assert.equal(index.variables.get(one.id)[1].value, undefined);
+  assert.equal(index.variables.get(one.id)[2].scope, 'IN');
+  const value = index.destination(xml.indexOf("'DEF'"));
+  assert.deepEqual(value, { id: two.id, part: 'Job default', field: 0 });
+  const declaration = index.range({ ...value, part: 'Variable' });
+  assert.equal(declaration.start, xml.indexOf('<DIElement name="$FLAG"', xml.indexOf('<DIJob name="TWO"')));
+  assert.equal(index.range({ ...value, field: 1 }), undefined);
+  const moved = xml.replace('<DIJob name="TWO"', '\r\n<DIJob name="TWO"');
+  const next = indexDocument(moved, 'variables', 2);
+  assert.equal(next.range(next.restore(index.identity(value))).start, index.range(value).start + 2);
+});
+
+test('the authorized primary export exposes six job defaults with corresponding XML ranges', {
+  skip: !process.env.BODS_VARIABLE_REFERENCE_DIR,
+}, () => {
+  const xml = readFileSync(join(process.env.BODS_VARIABLE_REFERENCE_DIR, 'CHARACTERISTICS_ALL.xml'), 'utf8');
+  const index = indexDocument(xml, 'primary', 1);
+  const [id, variables] = [...index.variables][0];
+  assert.equal(variables.length, 6);
+  assert.ok(variables.every(({ scope, value }, field) => scope === 'GLOBAL' && value?.length === 3
+    && index.range({ id, field, part: 'Variable' })?.tag === 'DIElement'
+    && index.range({ id, field, part: 'Job default' })?.tag === 'DIAttribute'));
 });

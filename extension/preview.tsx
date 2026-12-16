@@ -106,7 +106,8 @@ function Preview() {
       snapshot ? 'Invalid XML. Showing the last valid preview. Source navigation paused.' :
         'Cannot preview this XML. Check the DataIntegratorExport root, encoding and XML syntax.'}</div>}
     {snapshot && <SourceNavigation.Provider value={{ cursor, selected, available, reveal, owner: id => snapshot.index.owners.get(id) }}>
-      <Viewer key={snapshot.version} filename={snapshot.filename} model={snapshot.index.model} details={snapshot.index.details} annotations={snapshot.index.annotations} />
+      <Viewer key={snapshot.version} filename={snapshot.filename} model={snapshot.index.model} details={snapshot.index.details}
+        annotations={snapshot.index.annotations} variables={snapshot.index.variables} />
     </SourceNavigation.Provider>}
   </div>;
 }

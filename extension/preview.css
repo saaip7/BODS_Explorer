@@ -74,6 +74,8 @@ body { padding: 0; overflow: hidden; }
 .preview .case-branch { padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; }
 .preview .case-branch h4, .preview .case-branch p { margin: 3px 0 7px; }
 .preview .case-default { margin-left: 8px; font-size: 11px; color: #47376c; background: #efe9f8; border-radius: 3px; padding: 2px 5px; }
+.preview .job-variable-value { white-space: pre-wrap; }
+.preview .job-variable-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 @media (max-width: 760px) {
   body { overflow: auto; }
   .preview .tree-scroll, .preview .inspector-scroll { max-height: 185px; }

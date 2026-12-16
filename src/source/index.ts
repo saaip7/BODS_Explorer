@@ -1,15 +1,17 @@
 import { inspectWorking } from '../bods/inspection.ts';
+import { readVariableBindings } from '../bods/jobVariables.ts';
+import type { JobVariable } from '../bods/jobVariables.ts';
 import { parseWorkspace } from '../bods/parse.ts';
 import { annotationElements, caseSwitches, sqlConfigurationElements } from '../bods/transformXml.ts';
 import type { ClauseName, Field } from '../bods/types.ts';
-import { attributes, children, schemaColumns } from '../bods/xml.ts';
+import { attributes, children, expressionPolicy, schemaColumns } from '../bods/xml.ts';
 import { scanSource } from './positions.ts';
 import type { SourceRef } from './positions.ts';
 
 export interface Destination {
   id: string;
   field?: number;
-  part?: ClauseName | 'Mapping' | 'Metadata' | 'Column' | 'Case branch' | 'SQL configuration';
+  part?: ClauseName | 'Mapping' | 'Metadata' | 'Column' | 'Case branch' | 'SQL configuration' | 'Variable' | 'Job default';
   entry?: number;
 }
 export const keyOf = (dest: Destination) => JSON.stringify([dest.id, dest.field, dest.part, dest.entry]);
@@ -29,6 +31,8 @@ export function indexDocument(text: string, document: string, version: number) {
     source.set(el, ref);
   }
   const { model, details, annotations } = inspectWorking(workspace, (step, element) => steps.set(element, step.id));
+  const variables = new Map<string, readonly JobVariable[]>();
+  const showVariable = expressionPolicy(dom.documentElement);
   const visual = new Map<number, Destination>();
   const ranges = new Map<string, SourceRef>();
   const identities = new Map<string, string>();
@@ -61,6 +65,16 @@ export function indexDocument(text: string, document: string, version: number) {
     const name = scopes[ordinal]!;
     const scope = !duplicates.has(name) && def.label === xml.getAttribute('name') ? name : undefined;
     link(xml, { id: def.id }, scope);
+    if (def.kind === 'job' || def.kind === 'workflow') {
+      const bindings = readVariableBindings(xml, showVariable);
+      variables.set(def.id, bindings.map(binding => binding.variable));
+      bindings.forEach(({ variable, declaration, property }, field) => {
+        const stable = scope && variable.field.name === declaration.getAttribute('name')
+          ? JSON.stringify([scope, 'variable', variable.field.name]) : undefined;
+        link(declaration, { id: def.id, part: 'Variable', field }, stable);
+        if (property) link(property, { id: def.id, part: 'Job default', field }, stable && stable + '/default');
+      });
+    }
     if (def.kind === 'table') columns(def.id, def.fields, children(xml, 'DIColumn'), scope);
     if (def.kind === 'fileFormat') columns(def.id, def.fields, schemaColumns(xml), scope);
     if (annotations.has(def.id)) annotationElements(xml).forEach((annotation, entry) => {
@@ -162,5 +176,5 @@ export function indexDocument(text: string, document: string, version: number) {
   function restore(token?: string) {
     return token ? unique.get(token) ?? undefined : undefined;
   }
-  return { model, details, annotations, owners, destination, identity, restore, range: (dest: Destination) => ranges.get(keyOf(dest)) };
+  return { model, details, annotations, variables, owners, destination, identity, restore, range: (dest: Destination) => ranges.get(keyOf(dest)) };
 }

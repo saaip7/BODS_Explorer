@@ -9,3 +9,5 @@ Select a Script, Merge, or transform on the canvas to inspect it. Double-click o
 Merge lists each resolved upstream input and identifies declared or derived schemas. Pivot, Case Operation, Map Operation, Table Comparison, Key Generation, and Map CDC Operation show available configuration and schemas. Nested control blocks show branch membership and retain source navigation.
 
 Data Flow annotations appear as selectable sticky notes. Use **Hide annotations** or select a note to inspect its full text and reveal its XML. SQL transforms show the original SQL, available configurations, declared output fields, and safe properties. Case outputs have named edges, explicit default flags, and condition inspectors. The native XML cursor follows into the matching SQL configuration, output field, or Case branch. All inspectors are read-only.
+
+Open **Variables & Parameters** on a Job or Workflow to inspect declarations and available job defaults. Select a variable name to reveal its declaration. **Reveal default** opens the matching job property in the native editor. The preview updates from the unsaved editor buffer.

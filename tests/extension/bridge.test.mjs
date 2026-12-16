@@ -275,6 +275,26 @@ test('compiled host with simulated VS Code editors and real bundled preview', as
     assert.equal(doc.querySelector('main .case-default').parentElement.textContent, 'DROPPEDDefault');
     [...doc.querySelectorAll('main .case-inspector button')].find(item => item.textContent === 'Schema').click();
     await until(() => doc.querySelector('main .case-inspector').textContent.includes('Derived branch schema'));
+
+    const variables = text.replace('</DIJob>', `<DIVariables><DIElement name="$FLAG" datatype="VARCHAR" size="3" paramType="GLOBAL"/></DIVariables>
+      <DIAttributes><DIAttribute name="job_GV_$FLAG" value="'OLD'"/></DIAttributes></DIJob>`);
+    edit(a, variables);
+    await until(() => heading() === 'JB_CATALOG' && button('Variables & Parameters (1)'));
+    button('Variables & Parameters (1)').click();
+    await until(() => doc.querySelector('main .job-variable-value')?.textContent === 'OLD');
+    button('Copy value').click();
+    await until(() => copied === 'OLD');
+    button('Reveal default').click();
+    await until(() => a.ranges[0]?.start === variables.indexOf('<DIAttribute name="job_GV_$FLAG"'));
+    button('Control Flow').click();
+    await until(() => doc.querySelector('main .canvas'));
+    cursor(a, '<DIElement name="$FLAG"');
+    await until(() => doc.querySelector('.job-variables tr[data-selected]')?.textContent.includes('$FLAG'));
+    button('$FLAG').click();
+    await until(() => a.ranges[0]?.start === variables.indexOf('<DIElement name="$FLAG"'));
+    edit(a, variables.replace("'OLD'", "'NEW'"));
+    await until(() => doc.querySelector('main .job-variable-value')?.textContent === 'NEW');
+    assert.equal(doc.querySelector('main .job-variables input, main .job-variables textarea'), null);
     close.emit(a.document);
     assert.equal(selection.listeners.size, 1);
     close.emit(b.document);
